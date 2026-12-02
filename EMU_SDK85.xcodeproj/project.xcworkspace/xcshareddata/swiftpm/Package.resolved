@@ -1,0 +1,15 @@
+{
+  "originHash" : "fcbdf6127f43a12410f7cd24059ffc968ead33def5dd21e04d4e5b7cf1472c38",
+  "pins" : [
+    {
+      "identity" : "z80",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/otabuzzman/z80",
+      "state" : {
+        "revision" : "157c6ced374d84ea7c07cdf2e1f9e2a672e7ebd1",
+        "version" : "0.1.16"
+      }
+    }
+  ],
+  "version" : 3
+}

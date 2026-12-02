@@ -1,0 +1,17 @@
+"Version (Build)" = "Version (Build)" ;
+"Acknowledgements" = "Acknowledgements" ;
+
+"General" = "General" ;
+"Load custom MONITOR" = "Load custom MONITOR¹" ;
+"TTY" = "TTY" ;
+"Key clicks" = "Key clicks" ;
+"Battery saving mode" = "Battery saving mode" ;
+"App restart required" = "¹ App restart required." ;
+
+"Trace" = "Trace" ;
+"Trace output..." = "Trace output on console is available in Xcode and Swift Playgrounds on iPadOS." ;
+"Memory fetch cycles" = "Memory fetch cycles" ;
+"Opcode decoding" = "Opcode decoding" ;
+"Late cycles" = "Late cycles" ;
+"Interrupts" = "Interrupts" ;
+"Input Output" = "Input and Output" ;

@@ -1,0 +1,15 @@
+.DS_Store
+xcuserdata/
+DerivedData/
+build/
+*.xcuserstate
+*.bak
+
+# The original SDK85 repository, kept for reference. It is its own git repo
+# (github.com/otabuzzman/SDK85), so it must not be nested inside this one.
+SDK85-ORIGINAL/
+
+# Claude working notes live in a separate PRIVATE repo (EMU_SDK85-notes),
+# cloned into notes/. The root CLAUDE.md is a per-machine symlink into it.
+notes/
+CLAUDE.md

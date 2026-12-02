@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>StringsTable</key>
+	<string>Root</string>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSTitleValueSpecifier</string>
+			<key>Title</key>
+			<string>Version (Build)</string>
+			<key>Key</key>
+			<string>versionInfo</string>
+			<key>DefaultValue</key>
+			<string>0</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSChildPaneSpecifier</string>
+            <key>Title</key>
+			<string>Acknowledgements</string>
+            <key>File</key>
+			<string>Acknowledgements</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+            <key>Title</key>
+			<string>General</string>
+			<key>FooterText</key>
+			<string>App restart required</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Load custom MONITOR</string>
+			<key>Key</key>
+			<string>loadCustomMonitor</string>
+			<key>DefaultValue</key>
+			<string>false</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Key clicks</string>
+			<key>Key</key>
+			<string>keyClick</string>
+			<key>DefaultValue</key>
+			<string>true</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSChildPaneSpecifier</string>
+            <key>Title</key>
+			<string>TTY</string>
+            <key>File</key>
+			<string>Tty</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSChildPaneSpecifier</string>
+            <key>Title</key>
+			<string>Battery saving mode</string>
+            <key>File</key>
+			<string>Battery</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Trace</string>
+			<key>FooterText</key>
+			<string>Trace output...</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Memory fetch cycles</string>
+			<key>Key</key>
+			<string>traceMemory</string>
+			<key>DefaultValue</key>
+			<string>false</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Opcode decoding</string>
+			<key>Key</key>
+			<string>traceOpcode</string>
+			<key>DefaultValue</key>
+			<string>false</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Late cycles</string>
+			<key>Key</key>
+			<string>traceTiming</string>
+			<key>DefaultValue</key>
+			<string>false</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Interrupts</string>
+			<key>Key</key>
+			<string>traceNmiInt</string>
+			<key>DefaultValue</key>
+			<string>false</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Input Output</string>
+			<key>Key</key>
+			<string>traceIO</string>
+			<key>DefaultValue</key>
+			<string>false</string>
+		</dict>
+	</array>
+</dict>
+</plist>

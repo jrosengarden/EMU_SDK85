@@ -8,8 +8,9 @@ private let ttyColorMap: Dictionary<String, Color> = [
 struct Monitor: View {
     @EnvironmentObject var circuitIO: CircuitIO
     
-    private let ttyFont = UserDefaults.standard.string(forKey: "ttyFont") ?? "Glass_TTY_VT220"
-    private let ttyColor = ttyColorMap[UserDefaults.standard.string(forKey: "ttyColor") ?? "Green"]!
+    @AppStorage(SettingsKey.ttyFont) private var ttyFont = SettingsDefault.ttyFont
+    @AppStorage(SettingsKey.ttyColor) private var ttyColorName = SettingsDefault.ttyColor
+    private var ttyColor: Color { ttyColorMap[ttyColorName] ?? .ttyGreen }
 
     @Environment(\.horizontalSizeClass) private var sizeClass
 

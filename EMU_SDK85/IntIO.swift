@@ -8,7 +8,11 @@ actor IntIO: @preconcurrency IPorts {
     private var _INT = false
     private var _data: Byte = 0x00
     
-    private var timer = Timer(state: .abort, value: 0, count: 0)
+    // Only touched from the CPU run loop: TIMER_IN each instruction, and
+    // wrPort, which the Z80 core already calls synchronously through the
+    // @preconcurrency conformance. reset() runs while the loop is stopped.
+    // Kept off the actor so the per-instruction count costs no actor hop.
+    nonisolated(unsafe) private var timer = Timer(state: .abort, value: 0, count: 0)
 
     private var ttyOn = false // TTY connected
     
@@ -49,7 +53,7 @@ actor IntIO: @preconcurrency IPorts {
         sid = 0
     }
 
-    func TIMER_IN(pulses: UShort) -> Bool {
+    nonisolated func TIMER_IN(pulses: UShort) -> Bool {
         timer.count(minus: pulses)
     }
 

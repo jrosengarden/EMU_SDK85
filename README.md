@@ -297,13 +297,13 @@ TestFlight instructions above no longer apply.
   `Resources/FontInfo.plist`), which Xcode merges into the generated plist.
 - Bundle identifier `com.rosengarden.EMU-SDK85`. The app's display name is
   still `SDK85`.
-- Deployment target is iOS 27.2 (the original targeted iOS 17).
+- Deployment target is iOS 17, the same as the original.
 
 ### 2. New project layout
 
 - `EMU_SDK85/` — everything that goes into the app: Swift sources,
   `Resources/` (monitor ROM, sample programs, sounds, fonts, localizations),
-  `Settings.bundle` and `Assets.xcassets`.
+  `Help Docs/` (the PDFs in the Help menu) and `Assets.xcassets`.
 - `Docs/` — reference material that is NOT bundled into the app: the Intel
   manuals and monitor listings (`Docs/Intel/`), the asm85 monitor source and
   listings, the README screenshots (`Docs/img/`) and the `Makefile`.
@@ -341,10 +341,8 @@ It has been checked on the Mac and on an iPad Pro simulator.
 ### 5. Battery saver now defaults to "never"
 
 The original suspends the emulator after 15 seconds without a key press and
-shows a resume button. The setting lives in the iOS Settings app, which is
-not available on the Mac. The default in `Settings.bundle/Battery.plist` is
-now "never", so the emulator keeps running. On iPad and iPhone it can still
-be changed in Settings.
+shows a resume button. The default is now "never", so the emulator keeps
+running. It can be changed in the in-app Settings (see 8).
 
 ### 6. Build settings
 
@@ -353,10 +351,43 @@ was not written for them: MainActor default actor isolation, approachable
 concurrency, and member import visibility. The project builds in Swift 5
 language mode, matching the original.
 
-### 7. Known open items
+### 7. Help menu
 
-- Compiler warnings to be cleaned up.
-- The About panel needs updating.
-- The battery-saver setting has no in-app control on the Mac.
+A Help menu (Mac and iPad menu bar) and an on-screen Help button (all
+devices) open the bundled PDFs: the emulator help, both editions of the
+SDK-85 User's Manual and the monitor listing. The same menu shows the
+current board speed and the credits, which replace the strip that used to
+run across the top of the PCB view.
+
+### 8. In-app Settings
+
+The original kept its settings in a `Settings.bundle`, shown only in the
+iOS Settings app, so the Mac had no way to change them. They now live in an
+in-app Settings screen, opened by the gear button on every device and by
+Settings... (Command-comma) in the Mac and iPad app menu. The stored keys
+are unchanged. The developer trace switches have no UI; enable one with a
+scheme launch argument such as `-traceOpcode YES` (Debug builds only).
+
+### 9. Emulation speed
+
+The CPU ran at well under 1 MHz because the trace hooks read a user default
+on every memory fetch and opcode, even with tracing off. They are now only
+installed when tracing is enabled, and the run loop no longer spawns a task
+or hops between actors on every instruction. The emulator is now paced to a
+CPU speed chosen in Settings: 3.072 MHz (a real SDK-85, the default), 6.144
+MHz, 12.288 MHz or unthrottled.
+
+### 10. Loading programs and monitor ROMs
+
+The original loaded a program by a hidden long press on the PCB photo (to
+the address on the display), and a custom monitor through a switch that
+only acted at the next app launch. Both are replaced by a folder button (all
+devices) and a File menu (Mac and iPad) with Load Program..., which asks for
+the load address (pre-filled from the display), Load Monitor ROM... and
+Restore Standard Monitor. Each opens the file picker at once, loads the
+file and resets the board.
+
+### 11. Known open items
+
 - From the original "Wanted" list: improved 8279 emulation, and 8155 support
   (RAM, I/O ports and timer).

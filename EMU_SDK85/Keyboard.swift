@@ -43,8 +43,8 @@ struct Keyboard: View {
     @State private var shift = false
     @State private var control = false
     
-    private let interval = UserDefaults.standard.double(forKey: "watchdogInterval")
-    private let keyClick = UserDefaults.standard.bool(forKey: "keyClick")
+    @AppStorage(SettingsKey.watchdogInterval) private var interval = SettingsDefault.watchdogInterval
+    @AppStorage(SettingsKey.keyClick) private var keyClick = SettingsDefault.keyClick
 
     var body: some View {
         let isCompact = horizontalSizeClass == .compact || verticalSizeClass == .compact

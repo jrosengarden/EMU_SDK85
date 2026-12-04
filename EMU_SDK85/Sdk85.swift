@@ -8,21 +8,27 @@ enum Control: Int {
 
 struct Circuit: View {
     @StateObject private var watchdog = Watchdog()
-    private let interval = UserDefaults.standard.double(forKey: "watchdogInterval")
+    @AppStorage(SettingsKey.watchdogInterval) private var interval = SettingsDefault.watchdogInterval
     
     @StateObject private var circuitIO = CircuitIO()
     
-    @State private var loadCustomMonitor = UserDefaults.standard.bool(forKey: "loadCustomMonitor")
-    @State private var loadUserProgram = false
 
     @State private var isLoading = false
     
     @State private var thisControl: Control = .pcb
     @State private var controlOffset: CGFloat = 0
     
+    @ObservedObject private var helpCenter = HelpCenter.shared
+
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var isPortrait = UIScreen.main.bounds.isPortrait
+    @State private var isPortrait = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
+        .effectiveGeometry.interfaceOrientation.isPortrait ?? true
     
+    // Safe-area insets of the window. The board view ignores the safe area
+    // so the photo fills the screen, which zeroes the insets it can see, so
+    // they are measured by the App's root view and passed in.
+    var safeArea = EdgeInsets()
+
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
@@ -35,7 +41,7 @@ struct Circuit: View {
                         HStack(spacing: 0) {
                             Pcb(isPortrait: isPortrait)
                                 .frame(width: width, height: height)
-                            Tty(isPortrait: isPortrait)
+                            Tty(isPortrait: isPortrait, safeArea: safeArea)
                                 .frame(width: width, height: height)
                         }
                         .frame(width: width * 2, height: height, alignment: .leading)
@@ -62,27 +68,12 @@ struct Circuit: View {
                         }
                     }
                 )
-                .gesture(LongPressGesture()
-                    .onEnded { _ in
-                        loadUserProgram = true
-                    }
-                )
                 .onRotate(isPortrait: $isPortrait) { _ in
                     withAnimation {
                         controlOffset = -width * CGFloat(thisControl.rawValue)
                     }
                 }
-                .sheet(isPresented: $loadCustomMonitor) {
-                    loadBinFile()
-                }
-                .sheet(isPresented: $loadUserProgram) {
-                    let a1 = (SevenSegmentDisplay.pgfedcbaHex10Map[circuitIO.AF1] ?? 0) * 4096
-                    let a2 = (SevenSegmentDisplay.pgfedcbaHex10Map[circuitIO.AF2] ?? 0) * 256
-                    let a3 = (SevenSegmentDisplay.pgfedcbaHex10Map[circuitIO.AF3] ?? 0) * 16
-                    // mask decimal point in rightmost digit
-                    let a4 = (SevenSegmentDisplay.pgfedcbaHex10Map[circuitIO.AF4 & 0x7F] ?? 0)
-                    return loadBinFile(atMemoryAddress: a1 + a2 + a3 + a4)
-                }
+                .modifier(BoardLoading(isLoading: $isLoading))
                 .onChange(of: thisControl, initial: true) {
                     Task {
                         circuitIO.control = thisControl
@@ -113,35 +104,21 @@ struct Circuit: View {
             }
         }
         .ignoresSafeArea(.all)
+        .overlay(alignment: .bottomLeading) {
+            // Stacked so the buttons stay clear of the keypad on iPhone.
+            VStack(alignment: .leading, spacing: sizeClass == .compact ? 6 : 10) {
+                BoardButton()
+                SettingsButton()
+                HelpButton()
+            }
+            .padding(sizeClass == .compact ? 6 : 12)
+        }
+        .sheet(item: $helpCenter.sheet) { sheet in
+            HelpSheetView(sheet: sheet)
+                .environmentObject(circuitIO)
+        }
         .environmentObject(watchdog)
         .environmentObject(circuitIO)
-    }
-    
-    private func loadBinFile(atMemoryAddress address: UShort = 0) -> some View {
-        BinFileLoader() { result in
-            switch result {
-            case .success(let program):
-                isLoading = true
-                Task {
-                    circuitIO.load(bytes: program, atMemoryAddress: address)
-                    await circuitIO.reset()
-                    watchdog.alarm = false
-                    watchdog.restart(interval)
-                    try? await Task.sleep(nanoseconds: 750_000_000)
-                    await MainActor.run {
-                        withAnimation(.easeOut(duration: 0.25)) {
-                            isLoading = false
-                        }
-                    }
-                }
-            case .failure:
-                Task { @MainActor in
-                    withAnimation(.easeOut(duration: 0.25)) {
-                        isLoading = false
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -150,9 +127,9 @@ class Watchdog: ObservableObject {
     private var timer: Timer?
     
     func restart(_ interval: TimeInterval) {
+        timer?.invalidate()
         guard interval > 0 else { return }
         
-        timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { _ in
             withAnimation {
                 self.alarm = true
@@ -236,6 +213,15 @@ class CircuitIO: ObservableObject {
     func load(bytes: Data, atMemoryAddress addr: UShort = 0) {
         mem.replaceSubrange(Int(addr)..<(Int(addr) + bytes.count), with: bytes)
     }
+
+    // The monitor ROM occupies 0000-0FFF; RAM and I/O start at 1000.
+    static let romSize = 0x1000
+
+    // Replaces the whole ROM, so nothing of a previous monitor survives.
+    func loadMonitor(_ bytes: Data) {
+        load(bytes: Data(repeating: 0xFF, count: Self.romSize))
+        load(bytes: bytes)
+    }
     
     func cancel() async {
         runner?.cancel()
@@ -266,41 +252,78 @@ class CircuitIO: ObservableObject {
 
 // https://developer.apple.com/documentation/xcode/improving-app-responsiveness
 func fetchExecuteCycle(_ circuit: CircuitIO) async {
-    var tStatesSum: UInt = 0
     let t0 = Date.timeIntervalSinceReferenceDate
+
+    // Throttle: every slice of T-states, compare emulated time against wall
+    // time since paceStart and sleep off any lead. Pacing is cumulative, so
+    // an oversleep is made up in the following slices.
+    let sliceLength: UInt = 30_720 // 10 ms at 3.072 MHz
+    var sliceTStates: UInt = 0
+    var paceStart = t0
+    var paceTStates: UInt = 0
+    var paceClock = UserDefaults.standard.double(forKey: SettingsKey.cpuClock)
+
+    // Board speed readout: T-states over the last half second or so, so a
+    // speed change shows up promptly instead of being averaged since reset.
+    var clkStart = t0
+    var clkTStates: UInt = 0
     
-    while await !i8085.halted {
-        // let t1 = Date.timeIntervalSinceReferenceDate
-        
+    // Runs until the CPU executes HALT or the task is cancelled. The halted
+    // flag is only written when HALT actually happens: setting it on every
+    // instruction spawned a Task per instruction and capped the clock.
+    while true {
         let tStates = i8085.parse()
-        tStatesSum += UInt(tStates)
+        sliceTStates += UInt(tStates)
+        paceTStates += UInt(tStates)
+        clkTStates += UInt(tStates)
         
-        if await i8155.TIMER_IN(pulses: UShort(tStates)) {
+        if i8155.TIMER_IN(pulses: UShort(tStates)) {
             await i8155.NMI(true)
-            if _isDebugAssertConfiguration() { print(i8085.dumpStateCompact()) }
-        } else { i8085.halted(i8085.Halt) }
-        
-        /*
-         with clock adjustment, the cpu is faster in debug than in release configuration: the reason for this is that no adjustment is required in debug configuration because the CPU is already too slow, but at least it runs at about 1.4 MHz. in release configuration, the adaptation is active, but the sleep nanosecond lasts up to 500ms, at least about 50ms, even if only say 300ms is requested, which causes the CPU to effectively run much slower than requested, also as in the debug configuration.
-         */
-        
-        // let t2 = Date.timeIntervalSinceReferenceDate - t1
-        // let t3 = Double(tStates) / 3_072_000 - t2
-        // if t3 > 0 {
-        //     try? await Task.sleep(nanoseconds: UInt64(t3 * 1_000_000_000))
-        // }
-        
-        let t4 = Date.timeIntervalSinceReferenceDate - t0
-        if 0...3 ~= tStatesSum % 10000 {
-            Task { @MainActor [tStatesSum] in circuit.CLK = Double(tStatesSum) / t4 }
+            #if DEBUG
+            print(i8085.dumpStateCompact())
+            #endif
+        } else if i8085.Halt {
+            i8085.halted(true)
+            break
         }
         
+        
+        if sliceTStates >= sliceLength {
+            sliceTStates = 0
+            let clock = UserDefaults.standard.double(forKey: SettingsKey.cpuClock)
+            let now = Date.timeIntervalSinceReferenceDate
+            if clock != paceClock {
+                // Speed changed in Settings: T-states counted at the old rate
+                // must not be measured against the new one.
+                paceClock = clock
+                paceStart = now
+                paceTStates = 0
+            }
+            let lead = clock > 0 ? Double(paceTStates) / clock - (now - paceStart) : 0
+            if lead > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(lead * 1_000_000_000))
+            } else if clock <= 0 || lead < -0.1 {
+                // Unthrottled, or far behind (app was suspended, or the host
+                // cannot keep up): restart pacing rather than race to catch up.
+                paceStart = now
+                paceTStates = 0
+            }
+
+            let clkElapsed = now - clkStart
+            if clkElapsed >= 0.5 {
+                let clk = Double(clkTStates) / clkElapsed
+                Task { @MainActor in circuit.CLK = clk }
+                clkStart = now
+                clkTStates = 0
+            }
+        }
+
         if Task.isCancelled { return }
     }
     
     Task { @MainActor [circuit] in
         // https://forums.swift.org/t/do-update-to-observable-properties-have-to-be-done-on-the-main-thread/74954
-        try await Task.sleep(nanoseconds: UInt64(2.0 / 60 * 1_000_000_000)) // wait ~2 frames for another render-loop
+        try? await Task.sleep(nanoseconds: UInt64(2.0 / 60 * 1_000_000_000)) // wait ~2 frames for another render-loop
         
         circuit.AF1 = SevenSegmentDisplay.pgfedcba(for: "H")
         circuit.AF2 = SevenSegmentDisplay.pgfedcba(for: "A")
@@ -357,7 +380,7 @@ struct OnRotate: ViewModifier {
                 let windowScene = scenes.first as? UIWindowScene
                 
                 guard
-                    let isPortrait = windowScene?.interfaceOrientation.isPortrait
+                    let isPortrait = windowScene?.effectiveGeometry.interfaceOrientation.isPortrait
                 else { return }
                 
                 // interface orientation not affected when rotated to flat 
@@ -383,12 +406,19 @@ extension View {
 @main 
 struct Sdk85: App {
     init() {
-        UserDefaults.registerSettingsBundle()
+        UserDefaults.registerAppDefaults()
     }
     
     var body: some Scene {
         WindowGroup {
-            Circuit()
+            GeometryReader { proxy in
+                Circuit(safeArea: proxy.safeAreaInsets)
+            }
+        }
+        .commands {
+            BoardCommands()
+            SettingsCommands()
+            HelpCommands()
         }
     }
 }

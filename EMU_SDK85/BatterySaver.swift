@@ -29,7 +29,6 @@ struct BatterySaver: View {
                                 .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
                         })
             }
-            .position(x: UIScreen.main.bounds.width / 2, y: UIScreen.main.bounds.height / 2)
         }
         .onAppear {
             action()

@@ -14,8 +14,8 @@ struct Hexboard: View {
 
     private static let spacing: CGFloat = 2
 
-    private let interval = UserDefaults.standard.double(forKey: "watchdogInterval")
-    private let keyClick = UserDefaults.standard.bool(forKey: "keyClick")
+    @AppStorage(SettingsKey.watchdogInterval) private var interval = SettingsDefault.watchdogInterval
+    @AppStorage(SettingsKey.keyClick) private var keyClick = SettingsDefault.keyClick
     
     var body: some View {
         let gap = 3 * scale

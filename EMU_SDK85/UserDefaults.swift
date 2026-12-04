@@ -1,94 +1,87 @@
 import SwiftUI
 import z80
 
-extension UserDefaults {
-    static func registerSettingsBundle(fromPlistNamed plist: String = "Root") {
-        guard
-            let settingsBundleURL = Bundle.main.url(forResource: "Settings", withExtension: "bundle")
-        else { return }
-        
-        func registerDefaults(fromPlistNamed plist: String) {
-            let bundle = settingsBundleURL.appendingPathComponent("\(plist).plist")
-            
-            guard
-                let preferenceDictionary = NSDictionary(contentsOf: bundle),
-                let preferenceSpecifiers = preferenceDictionary["PreferenceSpecifiers"] as? [[String: Any]]
-            else { return }
-            
-            var defaults = [String: Any]()
-            
-            for pspec in preferenceSpecifiers {
-                // only keys with default values
-                if let key = pspec["Key"] as? String,
-                   let defaultValue = pspec["DefaultValue"] {
-                    defaults[key] = defaultValue
-                }
-                // recurse child panes
-                if let type = pspec["Type"] as? String,
-                   type == "PSChildPaneSpecifier",
-                   let file = pspec["File"] as? String {
-                    registerDefaults(fromPlistNamed: file)
-                }
-            }
-            
-            if !defaults.isEmpty {
-                UserDefaults.standard.register(defaults: defaults)
-            }
-        }
-        
-        registerDefaults(fromPlistNamed: plist)
+// Keys and defaults for the in-app Settings screen. The key names match the
+// original iOS Settings.bundle, so values stored there are still honoured.
+enum SettingsKey {
+    static let cpuClock = "cpuClock"
+    static let watchdogInterval = "watchdogInterval"
+    static let keyClick = "keyClick"
+    static let ttyFont = "ttyFont"
+    static let ttyColor = "ttyColor"
+    static let showSelectableAreas = "showSelectableAreas"
+}
 
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"]
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"]
-        let versionInfo = "\(version!) (\(build!))"
-        UserDefaults.standard.set(versionInfo, forKey: "versionInfo")
+enum SettingsDefault {
+    static let cpuClock: Double = 3_072_000 // real SDK-85: 6.144 MHz crystal / 2
+    static let watchdogInterval: Double = -1 // never
+    static let keyClick = true
+    static let ttyFont = "Glass_TTY_VT220"
+    static let ttyColor = "Green"
+}
+
+extension UserDefaults {
+    static func registerAppDefaults() {
+        UserDefaults.standard.register(defaults: [
+            SettingsKey.cpuClock: SettingsDefault.cpuClock,
+            SettingsKey.watchdogInterval: SettingsDefault.watchdogInterval,
+            SettingsKey.keyClick: SettingsDefault.keyClick,
+            SettingsKey.ttyFont: SettingsDefault.ttyFont,
+            SettingsKey.ttyColor: SettingsDefault.ttyColor,
+        ])
     }
 }
 
 // app specific
+// Trace hooks are only handed out in Debug builds with the matching setting
+// on; otherwise they are nil. The Z80 core calls them on every memory fetch
+// and opcode, so checking the setting inside the closure cost a defaults
+// lookup several times per instruction and capped the emulated clock.
+// Changing a trace setting takes effect at the next launch. There is no UI
+// for these: enable one with a scheme launch argument, e.g. -traceOpcode YES.
 extension UserDefaults {
-    static let traceMemory: Z80.TraceMemory = { addr, data in
-        let debug = _isDebugAssertConfiguration()
-        let prefs = UserDefaults.standard.bool(forKey: "traceMemory")
-        if !(debug && prefs) { return }
-
-        print(String(format: "  %04X %02X ", addr, data))
+    private static func tracing(_ key: String) -> Bool {
+        _isDebugAssertConfiguration() && UserDefaults.standard.bool(forKey: key)
     }
 
-    static let traceOpcode: Z80.TraceOpcode = { prefix, opcode, imm, imm16, dimm in
-        let debug = _isDebugAssertConfiguration()
-        let prefs = UserDefaults.standard.bool(forKey: "traceOpcode")
-        if !(debug && prefs) { return }
-
-        print(Z80Mne.mnemonic(prefix, opcode, imm, imm16, dimm))
-    }
-
-    static let traceNmiInt: Z80.TraceNmiInt = { interrupt, addr, instruction in
-        let debug = _isDebugAssertConfiguration()
-        let prefs = UserDefaults.standard.bool(forKey: "traceNmiInt")
-        if !(debug && prefs) { return }
-
-        switch interrupt {
-        case .Nmi:
-            print(String(format: "NMI PC: 0x%04X", addr))
-        case .Int0:
-            print(String(format: "IM0 instruction: 0x%02X", instruction))
-        case .Int1:
-            print(String(format: "IM1 PC: 0x%04X", addr))
-        case .Int2:
-            print(String(format: "IM2 PC: 0x%04X", addr))
+    static var traceMemory: Z80.TraceMemory? {
+        guard tracing("traceMemory") else { return nil }
+        return { addr, data in
+            print(String(format: "  %04X %02X ", addr, data))
         }
     }
 
-    static let traceIO: TraceIO = { rdPort, port, data in
-        let debug = _isDebugAssertConfiguration()
-        let prefs = UserDefaults.standard.bool(forKey: "traceIO")
-        if !(debug && prefs) { return }
+    static var traceOpcode: Z80.TraceOpcode? {
+        guard tracing("traceOpcode") else { return nil }
+        return { prefix, opcode, imm, imm16, dimm in
+            print(Z80Mne.mnemonic(prefix, opcode, imm, imm16, dimm))
+        }
+    }
 
-        if rdPort {
-            print(String(format: "  IN 0x%04X : 0x%02X", port, data))
-        } else {
-            print(String(format: "  OUT 0x%04X : 0x%02X (%@)", port, data, data.bitsToString))
+    static var traceNmiInt: Z80.TraceNmiInt? {
+        guard tracing("traceNmiInt") else { return nil }
+        return { interrupt, addr, instruction in
+            switch interrupt {
+            case .Nmi:
+                print(String(format: "NMI PC: 0x%04X", addr))
+            case .Int0:
+                print(String(format: "IM0 instruction: 0x%02X", instruction))
+            case .Int1:
+                print(String(format: "IM1 PC: 0x%04X", addr))
+            case .Int2:
+                print(String(format: "IM2 PC: 0x%04X", addr))
+            }
+        }
+    }
+
+    static var traceIO: TraceIO? {
+        guard tracing("traceIO") else { return nil }
+        return { rdPort, port, data in
+            if rdPort {
+                print(String(format: "  IN 0x%04X : 0x%02X", port, data))
+            } else {
+                print(String(format: "  OUT 0x%04X : 0x%02X (%@)", port, data, data.bitsToString))
+            }
         }
     }
 }

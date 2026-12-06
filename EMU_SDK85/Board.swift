@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import z80
 
 // Loading programs and monitor ROMs, offered by the File menu (Mac and iPad
@@ -17,16 +18,15 @@ final class BoardCenter: ObservableObject {
 }
 
 // What the file picker is loading for.
-enum LoadTarget: Identifiable {
-    case program(UShort)
+enum LoadTarget: String, Identifiable {
+    case program
     case monitor
 
-    var id: String {
-        switch self {
-        case .program(let address): "program-\(address)"
-        case .monitor: "monitor"
-        }
-    }
+    var id: String { rawValue }
+
+    // Either kind may be Intel HEX (addresses inside) or raw binary. A
+    // program binary asks for its address; a ROM binary starts at 0000.
+    var contentTypes: [UTType] { [.intelHex, .bin] }
 }
 
 struct BoardMenuItems: View {
@@ -65,6 +65,7 @@ struct BoardButton: View {
         // screen; keep the items in declared order everywhere.
         .menuOrder(.fixed)
         .accessibilityLabel("Load")
+        .help("Load a program or monitor ROM")
     }
 }
 
@@ -82,12 +83,13 @@ struct BoardLoading: ViewModifier {
     @State private var loadTarget: LoadTarget?
     @State private var askAddress = false
     @State private var addressText = ""
+    @State private var pendingBinary: LoadedFile?
     @State private var loadError: String?
 
     func body(content: Content) -> some View {
         content
             .sheet(item: $loadTarget) { target in
-                BinFileLoader { result in
+                BinFileLoader(contentTypes: target.contentTypes) { result in
                     picked(result, for: target)
                 }
             }
@@ -96,10 +98,10 @@ struct BoardLoading: ViewModifier {
             }
             .alert("Load Program", isPresented: $askAddress) {
                 TextField("Address", text: $addressText)
-                Button("Choose File…", action: chooseProgramFile)
-                Button("Cancel", role: .cancel) {}
+                Button("Load", action: loadPendingBinary)
+                Button("Cancel", role: .cancel) { pendingBinary = nil }
             } message: {
-                Text("Load address in hex.")
+                Text("Load address in hex for \(pendingBinary?.url.lastPathComponent ?? "the file").")
             }
             .alert("Cannot Load", isPresented: errorShown) {
                 Button("OK", role: .cancel) {}
@@ -118,23 +120,45 @@ struct BoardLoading: ViewModifier {
         boardCenter.request = nil
         switch request {
         case .loadProgram:
-            addressText = String(format: "%04X", displayAddress)
-            askAddress = true
+            loadTarget = .program
         case .loadMonitor:
             loadTarget = .monitor
         case .restoreMonitor:
             load {
-                circuitIO.loadMonitor(try! Data(fromBinFile: "sdk85-0000")!)
+                circuitIO.restoreStandardMonitor()
             }
         }
     }
 
-    private func chooseProgramFile() {
+    // A raw binary has no address of its own: load it where the user says.
+    private func loadPendingBinary() {
+        guard let file = pendingBinary else { return }
+        pendingBinary = nil
         let text = addressText.trimmingCharacters(in: .whitespaces)
-        if let address = UShort(text, radix: 16) {
-            loadTarget = .program(address)
-        } else {
+        guard let address = UShort(text, radix: 16) else {
             loadError = "\(text) is not a hex address (0000 to FFFF)."
+            return
+        }
+        guard Int(address) + file.data.count <= 0x10000 else {
+            loadError = String(format: "%d bytes do not fit in memory at %04X.", file.data.count, address)
+            return
+        }
+        load { circuitIO.load(bytes: file.data, atMemoryAddress: address) }
+    }
+
+    // Intel HEX carries its own addresses, so it loads with no prompt.
+    private func loadIntelHex(_ file: LoadedFile) {
+        do {
+            let blocks = try IntelHex.parse(file.data)
+            load {
+                for block in blocks {
+                    circuitIO.load(bytes: block.bytes, atMemoryAddress: block.address)
+                }
+            }
+        } catch let error as IntelHex.ParseError {
+            loadError = "\(file.url.lastPathComponent): \(error.message)"
+        } catch {
+            loadError = error.localizedDescription
         }
     }
 
@@ -148,22 +172,52 @@ struct BoardLoading: ViewModifier {
         return a1 + a2 + a3 + a4
     }
 
-    private func picked(_ result: Result<Data, BinFileLoaderError>, for target: LoadTarget) {
-        guard case .success(let bytes) = result else { return }
+    private func picked(_ result: Result<LoadedFile, BinFileLoaderError>, for target: LoadTarget) {
+        guard case .success(let file) = result else { return }
         switch target {
-        case .program(let address):
-            guard Int(address) + bytes.count <= 0x10000 else {
-                loadError = String(format: "%d bytes do not fit in memory at %04X.", bytes.count, address)
-                return
+        case .program:
+            if file.isIntelHex {
+                loadIntelHex(file)
+            } else {
+                pendingBinary = file
+                addressText = String(format: "%04X", displayAddress)
+                askAddress = true
             }
-            load { circuitIO.load(bytes: bytes, atMemoryAddress: address) }
         case .monitor:
+            guard let bytes = monitorImage(from: file) else { return }
             guard bytes.count <= CircuitIO.romSize else {
                 loadError = "A monitor ROM can be at most \(CircuitIO.romSize) bytes; this file is \(bytes.count)."
                 return
             }
-            load { circuitIO.loadMonitor(bytes) }
+            load { circuitIO.installCustomMonitor(bytes) }
         }
+    }
+
+    // The ROM image a monitor file describes. A .hex file is laid into an
+    // erased (FF) ROM; every block must fall inside the ROM's address range.
+    private func monitorImage(from file: LoadedFile) -> Data? {
+        guard file.isIntelHex else { return file.data }
+        do {
+            let blocks = try IntelHex.parse(file.data)
+            var image = Data(repeating: 0xFF, count: CircuitIO.romSize)
+            for block in blocks {
+                let start = Int(block.address)
+                let end = start + block.bytes.count
+                guard end <= CircuitIO.romSize else {
+                    loadError = String(format: "%@ has data at %04X, outside the monitor ROM (0000 to %04X).",
+                                       file.url.lastPathComponent, max(start, CircuitIO.romSize),
+                                       CircuitIO.romSize - 1)
+                    return nil
+                }
+                image.replaceSubrange(start..<end, with: block.bytes)
+            }
+            return image
+        } catch let error as IntelHex.ParseError {
+            loadError = "\(file.url.lastPathComponent): \(error.message)"
+        } catch {
+            loadError = error.localizedDescription
+        }
+        return nil
     }
 
     // Stops the CPU, changes memory, then resets the board, with the

@@ -63,7 +63,7 @@ OD1:    MOV  A,M
 ; Short delay (~0.3 s)
 ; ------------------------------------------------------------
 DELAY300:
-        LXI  D,04C00H
+        LXI  D,09800H
         CALL DELAY
         RET
 

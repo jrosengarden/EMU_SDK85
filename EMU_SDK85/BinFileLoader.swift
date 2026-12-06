@@ -5,11 +5,21 @@ enum BinFileLoaderError: Error {
     case canceled
 }
 
+// A picked file's contents, with its URL so the caller can tell .hex
+// from .bin.
+struct LoadedFile {
+    let data: Data
+    let url: URL
+
+    var isIntelHex: Bool { url.pathExtension.lowercased() == "hex" }
+}
+
 struct BinFileLoader: UIViewControllerRepresentable {
-    var completion: ((Result<Data, BinFileLoaderError>) -> Void)?
+    var contentTypes: [UTType] = [.bin]
+    var completion: ((Result<LoadedFile, BinFileLoaderError>) -> Void)?
 
     func makeUIViewController(context: UIViewControllerRepresentableContext<BinFileLoader>) -> UIDocumentPickerViewController {
-        let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.bin])
+        let controller = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes)
         controller.delegate = context.coordinator
         controller.allowsMultipleSelection = false
 
@@ -25,9 +35,9 @@ struct BinFileLoader: UIViewControllerRepresentable {
 }
 
 class BinFileLoaderCoordinator: NSObject, UINavigationControllerDelegate {
-    var completion: ((Result<Data, BinFileLoaderError>) -> Void)?
+    var completion: ((Result<LoadedFile, BinFileLoaderError>) -> Void)?
 
-    init(_ completion: ((Result<Data, BinFileLoaderError>) -> Void)?) {
+    init(_ completion: ((Result<LoadedFile, BinFileLoaderError>) -> Void)?) {
         self.completion = completion
     }
 }
@@ -49,12 +59,18 @@ extension BinFileLoaderCoordinator: UIDocumentPickerDelegate {
             let binData = try? Data(contentsOf: binFile)
         else { return }
 
-        completion?(.success(binData))
+        completion?(.success(LoadedFile(data: binData, url: binFile)))
     }
 }
 
 extension UTType {
     static var bin: UTType {
         UTType(tag: "bin", tagClass: .filenameExtension, conformingTo: nil)!
+    }
+    // No system type is declared for .hex, so files get a dynamic type
+    // derived from the extension plus public.data. Conforming to .data here
+    // yields that same identifier; without it the picker matches nothing.
+    static var intelHex: UTType {
+        UTType(tag: "hex", tagClass: .filenameExtension, conformingTo: .data)!
     }
 }

@@ -108,8 +108,15 @@ struct Circuit: View {
             // Stacked so the buttons stay clear of the keypad on iPhone.
             VStack(alignment: .leading, spacing: sizeClass == .compact ? 6 : 10) {
                 BoardButton()
+                    .selectableLabel("Load")
+                if Studio.isAvailable {
+                    StudioButton()
+                        .selectableLabel("Project Navigator")
+                }
                 SettingsButton()
+                    .selectableLabel("Settings")
                 HelpButton()
+                    .selectableLabel("Help")
             }
             .padding(sizeClass == .compact ? 6 : 12)
         }
@@ -170,7 +177,26 @@ class I8085: Z80 {
     
     override func reset() {
         super.reset()
+        setPowerOnStackPointer()
         halted(false)
+    }
+
+    // An 8085 leaves SP undefined at reset; the Z80 core sets FFFF, which
+    // the monitor's RST 0 entry saves as a user SP of 0001, inside the ROM.
+    // A program that never sets SP (r30, for one) then loses every return
+    // address. Starting at 20C0 makes the saved user SP 20C2: the top of
+    // user RAM, just below the monitor's area at 20C2-20FF. Programs that
+    // load SP themselves are unaffected.
+    // The core offers no register setter, so the ROM's first bytes are
+    // briefly replaced with LXI SP,20C0 / JMP 0000, run, and restored.
+    private func setPowerOnStackPointer() {
+        guard let mem else { return }
+        let stub: [Byte] = [0x31, 0xC0, 0x20, 0xC3, 0x00, 0x00]
+        let saved = (0..<stub.count).map { mem[UShort($0)] }
+        mem.replaceSubrange(0..<stub.count, with: stub)
+        parse() // LXI SP,20C0
+        parse() // JMP 0000
+        mem.replaceSubrange(0..<stub.count, with: saved)
     }
 }
 
@@ -193,15 +219,16 @@ class CircuitIO: ObservableObject {
                       traceOpcode: UserDefaults.traceOpcode,
                       traceNmiInt: UserDefaults.traceNmiInt)
         
-        let monitor = try! Data(fromBinFile: "sdk85-0000")!
-        load(bytes: monitor)
+        loadMonitor(Self.savedCustomMonitor() ?? Self.standardMonitor)
     }
     
     func reset() async {
         await cancel()
         
-        i8085.reset()
+        // The 8155 first: it clears any pending NMI/INT, which the CPU's
+        // power-on stub would otherwise service instead of running.
         await i8155.reset()
+        i8085.reset()
         await i8279.reset()
         
         self.SOD = ""
@@ -221,6 +248,40 @@ class CircuitIO: ObservableObject {
     func loadMonitor(_ bytes: Data) {
         load(bytes: Data(repeating: 0xFF, count: Self.romSize))
         load(bytes: bytes)
+    }
+
+    static var standardMonitor: Data {
+        try! Data(fromBinFile: "sdk85-0000")!
+    }
+
+    // A user-loaded monitor is kept in Application Support and used at every
+    // launch until Restore Standard Monitor deletes it, like a ROM chip that
+    // stays in its socket until swapped back.
+    private static var customMonitorURL: URL {
+        URL.applicationSupportDirectory.appending(path: "custom-monitor.bin")
+    }
+
+    // An unreadable or oversized saved image is discarded, so the board
+    // always boots.
+    private static func savedCustomMonitor() -> Data? {
+        guard let bytes = try? Data(contentsOf: customMonitorURL) else { return nil }
+        guard !bytes.isEmpty, bytes.count <= romSize else {
+            try? FileManager.default.removeItem(at: customMonitorURL)
+            return nil
+        }
+        return bytes
+    }
+
+    func installCustomMonitor(_ bytes: Data) {
+        loadMonitor(bytes)
+        try? FileManager.default.createDirectory(at: URL.applicationSupportDirectory,
+                                                 withIntermediateDirectories: true)
+        try? bytes.write(to: Self.customMonitorURL, options: .atomic)
+    }
+
+    func restoreStandardMonitor() {
+        try? FileManager.default.removeItem(at: Self.customMonitorURL)
+        loadMonitor(Self.standardMonitor)
     }
     
     func cancel() async {

@@ -60,6 +60,35 @@ final class HelpCenter: ObservableObject {
     }
 }
 
+// Puts a text label beside a board button while Show Selectable Areas is
+// on, standing in for tooltips on touch screens, which have no hover.
+struct SelectableLabel: ViewModifier {
+    let title: String
+    @ObservedObject private var helpCenter = HelpCenter.shared
+
+    func body(content: Content) -> some View {
+        HStack(spacing: 8) {
+            content
+            if helpCenter.showSelectableAreas {
+                Text(title)
+                    .font(.caption.bold())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(.black.opacity(0.6)))
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: helpCenter.showSelectableAreas)
+    }
+}
+
+extension View {
+    func selectableLabel(_ title: String) -> some View {
+        modifier(SelectableLabel(title: title))
+    }
+}
+
 // Menu items shared by the Help menu and the on-screen Help button.
 struct HelpMenuItems: View {
     @ObservedObject private var helpCenter = HelpCenter.shared
@@ -127,6 +156,7 @@ struct HelpButton: View {
         // screen; keep the documents in declared order everywhere.
         .menuOrder(.fixed)
         .accessibilityLabel("Help")
+        .help("Help, manuals and credits")
     }
 }
 

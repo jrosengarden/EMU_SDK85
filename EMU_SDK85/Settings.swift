@@ -106,6 +106,7 @@ struct SettingsButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Settings")
+        .help("Settings")
     }
 }
 

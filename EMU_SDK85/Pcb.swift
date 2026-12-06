@@ -110,6 +110,7 @@ struct SelectableArea: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: action)
             .accessibilityLabel(title)
+            .help(title)
             .accessibilityAddTraits(.isButton)
             .animation(.easeInOut(duration: 0.2), value: highlighted)
     }

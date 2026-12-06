@@ -39,19 +39,33 @@ fixed, changed or added since it became a full Xcode project.
 ## Loading programs and monitor ROMs
 
 - New folder button on every device, and a File menu on Mac and iPad, with:
-  - Load Program..., which asks for the load address (pre-filled from the
-    address shown on the display).
-  - Load Monitor ROM..., which replaces the whole 4 kB monitor ROM.
+  - Load Program..., which accepts an Intel HEX (.hex) or a raw binary
+    (.bin) file. A .hex file loads straight to the addresses inside it,
+    even several separate blocks. A .bin file asks for the load address
+    (pre-filled from the address shown on the display).
+  - Load Monitor ROM..., which replaces the whole 4 kB monitor ROM, from
+    a .bin or a .hex file.
   - Restore Standard Monitor.
+- A monitor ROM you load stays in place across app launches until you
+  choose Restore Standard Monitor.
 - Each choice opens the file picker straight away, loads the file and
   resets the board. No app restart is needed.
 - Tap the ROM chip (8355) in the photo to load a monitor ROM, or the RAM
   chip (8155) to load a program.
 - Clear messages for an invalid address, a program that does not fit in
-  memory, or a ROM file larger than 4 kB.
+  memory, a damaged .hex file, or a ROM file larger than 4 kB.
 - Removed: the hidden long press on the photo, and the Load custom MONITOR
   switch that only acted at the next launch.
 - Removed New Window from the Mac File menu: the board is a single machine.
+
+## Sample programs
+
+- The two bundled sample programs, demo (at 2000, started with GO 203C)
+  and r30 (at 4000, started with GO 4000), now also come as Intel HEX
+  (.hex) files alongside the original .bin files.
+- Both have been slowed down so their messages can be read at the real
+  SDK-85 speed of 3.072 MHz. demo now shows each message for about 0.3 s
+  instead of 0.15 s. r30 blinks and scrolls about three times slower.
 
 ## Help
 
@@ -60,7 +74,10 @@ fixed, changed or added since it became a full Xcode project.
   and 1980 editions) and the SDK-85 Monitor v2.1 listing, shown with zoom
   and scrolling.
 - Show Selectable Areas outlines the tappable ROM and RAM chips (orange and
-  cyan). Its setting is remembered between launches.
+  cyan) and labels the buttons beside the board. Its setting is remembered
+  between launches.
+- On Mac, and on iPad with a mouse or trackpad, hovering over a button or
+  a tappable chip shows a tooltip saying what it does.
 - Current Board Speed shows the live CPU speed, measured over the last half
   second.
 - Credits for the PCB photo and the original app. The licence link now
@@ -82,6 +99,11 @@ fixed, changed or added since it became a full Xcode project.
 
 ## Fixes under the hood
 
+- The board now powers up with the user stack pointer at 20C2, the top of
+  user RAM. Before, it pointed into the ROM, so a program that never set
+  its own stack (such as r30) lost its subroutine return addresses and
+  never got past its first routine. Programs that set SP themselves are
+  unaffected.
 - All compiler warnings fixed, including APIs deprecated in iOS 26.
 - Key click sounds now play off the main thread, removing a risk of the
   app briefly freezing on a key press.

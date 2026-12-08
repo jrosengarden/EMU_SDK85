@@ -21,7 +21,7 @@
     },
   ],
   "files": [
-    { "kind": "folder", "path": "EMU_SDK85", "target-membership": [ "EMU_SDK85" ] },
+    { "kind": "folder", "path": "EMU_SDK85", "file-types": { "Resources/8085_Test.asm": "text", "Resources/demo.asm": "text", "Resources/r30.asm": "text", "Resources/sdk85.asm": "text" }, "target-membership": [ "EMU_SDK85" ] },
     {
       "kind": "group",
       "name": "Products",

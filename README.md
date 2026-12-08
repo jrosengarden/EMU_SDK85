@@ -176,8 +176,10 @@ Apps used on Winos or Linos
 - `Queue.swift` — A queue (FIFO) implementation.
 - `BatterySaver.swift` — An overlay view to resume execution.
 - `UserDefaults.swift` — Settings and app-wide default values.
-- `Docs/sdk85.asm` — Monitor assembler source (asm85) hand-crafted from
-  SDK85.SRC.
+- `EMU_SDK85/Resources/sdk85.asm` — Monitor assembler source (asm85)
+  hand-crafted from SDK85.SRC. Bundled with the app so it can be studied
+  in the Studio, along with the sample sources `demo.asm` and `r30.asm`
+  and the instruction set test `8085_Test.asm`.
 - `Docs/sdk85.lst` — Monitor assembler (asm85) listing.
 
 [vt100-yt]: https://www.youtube.com/watch?v=QW_uu-B1kbg
@@ -302,11 +304,13 @@ TestFlight instructions above no longer apply.
 ### 2. New project layout
 
 - `EMU_SDK85/` — everything that goes into the app: Swift sources,
-  `Resources/` (monitor ROM, sample programs, sounds, fonts, localizations),
+  `Resources/` (monitor ROM, the .asm sources of the monitor and sample
+  programs, sounds, fonts, localizations),
   `Help Docs/` (the PDFs in the Help menu) and `Assets.xcassets`.
 - `Docs/` — reference material that is NOT bundled into the app: the Intel
-  manuals and monitor listings (`Docs/Intel/`), the asm85 monitor source and
-  listings, the README screenshots (`Docs/img/`) and the `Makefile`.
+  manuals and monitor listings (`Docs/Intel/`), the asm85 listings, the
+  README screenshots (`Docs/img/`) and the `Makefile`. The assembler
+  sources themselves are bundled, in `EMU_SDK85/Resources/`.
 - `README.md`, `LICENSE.txt` and `PRIVACY.md` stay at the root.
 
 ### 3. Runs on the Mac as well as iPad and iPhone

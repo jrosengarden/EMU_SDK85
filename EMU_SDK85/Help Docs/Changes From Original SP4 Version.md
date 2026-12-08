@@ -60,9 +60,11 @@ fixed, changed or added since it became a full Xcode project.
 
 ## Sample programs
 
-- The two bundled sample programs, demo (at 2000, started with GO 203C)
-  and r30 (at 4000, started with GO 4000), now also come as Intel HEX
-  (.hex) files alongside the original .bin files.
+- The two sample programs, demo (at 2000, started with GO 203C) and r30
+  (at 4000, started with GO 4000), now come as assembler source (.asm)
+  instead of ready-made .bin files, along with the monitor source and an
+  8085 instruction set test. Assemble them in the Studio to get .bin or
+  Intel HEX (.hex) files.
 - Both have been slowed down so their messages can be read at the real
   SDK-85 speed of 3.072 MHz. demo now shows each message for about 0.3 s
   instead of 0.15 s. r30 blinks and scrolls about three times slower.

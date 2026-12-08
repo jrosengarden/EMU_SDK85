@@ -109,10 +109,8 @@ struct Circuit: View {
             VStack(alignment: .leading, spacing: sizeClass == .compact ? 6 : 10) {
                 BoardButton()
                     .selectableLabel("Load")
-                if Studio.isAvailable {
-                    StudioButton()
-                        .selectableLabel("Project Navigator")
-                }
+                StudioButton()
+                    .selectableLabel("Project Navigator")
                 SettingsButton()
                     .selectableLabel("Settings")
                 HelpButton()

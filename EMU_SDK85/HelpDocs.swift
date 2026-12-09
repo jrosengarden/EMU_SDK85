@@ -163,12 +163,13 @@ struct HelpButton: View {
 struct HelpDocView: View {
     let doc: HelpDoc
     @Environment(\.dismiss) private var dismiss
+    @StateObject private var pdf = PDFHolder()
 
     var body: some View {
         NavigationStack {
             Group {
                 if let url = doc.url {
-                    PDFKitView(url: url)
+                    PDFKitView(url: url, holder: pdf)
                 } else {
                     ContentUnavailableView("Document not found",
                                            systemImage: "doc.questionmark")
@@ -177,6 +178,17 @@ struct HelpDocView: View {
             .navigationTitle(doc.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        pdf.showFind()
+                    } label: {
+                        Label("Find", systemImage: "magnifyingglass")
+                    }
+                    .disabled(!pdf.isSearchable)
+                    .help(pdf.isSearchable
+                          ? "Find in this document (⌘F)"
+                          : "This scanned document has no searchable text")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
@@ -185,14 +197,36 @@ struct HelpDocView: View {
     }
 }
 
+// Gives the toolbar's Find button the PDF view, and whether the document
+// has any text to search (scanned manuals may be page images only).
+final class PDFHolder: ObservableObject {
+    weak var view: PDFView?
+    @Published var isSearchable = false
+
+    func showFind() {
+        view?.findInteraction.presentFindNavigator(showingReplace: false)
+    }
+}
+
 struct PDFKitView: UIViewRepresentable {
     let url: URL
+    let holder: PDFHolder
 
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
         view.autoScales = true
         view.displayMode = .singlePageContinuous
-        view.document = PDFDocument(url: url)
+        // The system find bar: search field, next/previous, highlights,
+        // and Cmd-F with a keyboard.
+        view.isFindInteractionEnabled = true
+        let document = PDFDocument(url: url)
+        view.document = document
+        holder.view = view
+        // Any page with text will do; stop at the first.
+        let searchable = (0..<(document?.pageCount ?? 0)).contains {
+            !(document?.page(at: $0)?.string ?? "").isEmpty
+        }
+        DispatchQueue.main.async { holder.isSearchable = searchable }
         return view
     }
 

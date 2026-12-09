@@ -117,7 +117,9 @@ actor IntIO: @preconcurrency IPorts {
                 sod = (sod | (~data & 0x80)) >> 1
                 bots += 1
             } else {
-                Task { @MainActor in await circuitIO.SOD.append(Character(UnicodeScalar(sod))) }
+                let character = Character(UnicodeScalar(sod))
+                let io: CircuitIO = circuitIO
+                Task { @MainActor in io.appendSOD(character) }
                 bots = 0
             }
         default:

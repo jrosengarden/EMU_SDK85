@@ -22,6 +22,8 @@ struct BinFileLoader: UIViewControllerRepresentable {
         let controller = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes)
         controller.delegate = context.coordinator
         controller.allowsMultipleSelection = false
+        // Start in the Studio's projects, where assembled programs are.
+        controller.directoryURL = StudioStore.shared.root
 
         return controller
     }
@@ -50,10 +52,11 @@ extension BinFileLoaderCoordinator: UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         let binFile = urls[0]
 
-        guard
-            binFile.startAccessingSecurityScopedResource()
-        else { return }
-        defer { binFile.stopAccessingSecurityScopedResource() }
+        // Files outside the app need security-scoped access; files in the
+        // app's own Documents folder (the Studio's projects) report false
+        // here and are readable anyway.
+        let scoped = binFile.startAccessingSecurityScopedResource()
+        defer { if scoped { binFile.stopAccessingSecurityScopedResource() } }
 
         guard
             let binData = try? Data(contentsOf: binFile)

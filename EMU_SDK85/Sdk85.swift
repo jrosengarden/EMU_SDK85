@@ -6,6 +6,19 @@ enum Control: Int {
     case tty
 }
 
+// The pages Circuit slides between. The Project Navigator (iPad and Mac)
+// sits left of the board, the TTY right of it. Only the TTY page
+// changes the board's control mode; the Navigator leaves the board running.
+enum BoardPage: Hashable {
+    case navigator
+    case pcb
+    case tty
+
+    static var all: [BoardPage] {
+        Studio.isAvailable ? [.navigator, .pcb, .tty] : [.pcb, .tty]
+    }
+}
+
 struct Circuit: View {
     @StateObject private var watchdog = Watchdog()
     @AppStorage(SettingsKey.watchdogInterval) private var interval = SettingsDefault.watchdogInterval
@@ -15,8 +28,8 @@ struct Circuit: View {
 
     @State private var isLoading = false
     
-    @State private var thisControl: Control = .pcb
-    @State private var controlOffset: CGFloat = 0
+    @State private var page: BoardPage = .pcb
+    @State private var dragOffset: CGFloat = 0
     
     @ObservedObject private var helpCenter = HelpCenter.shared
 
@@ -34,55 +47,55 @@ struct Circuit: View {
             let width = geometry.size.width
             let height = geometry.size.height
             
-            // https://habr.com/en/post/476494/
             ZStack { // wrap content to allow overlaying a spinner
-                ScrollView(.horizontal, showsIndicators: false) {
-                    ZStack {
-                        HStack(spacing: 0) {
-                            Pcb(isPortrait: isPortrait)
-                                .frame(width: width, height: height)
-                            Tty(isPortrait: isPortrait, safeArea: safeArea)
-                                .frame(width: width, height: height)
-                        }
-                        .frame(width: width * 2, height: height, alignment: .leading)
-                    }
-                    .frame(width: width, height: height, alignment: .leading)
+                // Board and TTY side by side, slid by an offset.
+                HStack(spacing: 0) {
+                    Pcb(isPortrait: isPortrait)
+                        .frame(width: width, height: height)
+                    Tty(isPortrait: isPortrait, safeArea: safeArea)
+                        .frame(width: width, height: height)
                 }
-                .content.offset(x: controlOffset)
+                .frame(width: width * 2, height: height, alignment: .leading)
+                .offset(x: boardOffset(width: width))
+                // Every page change slides, whatever asked for it.
+                .animation(.easeInOut(duration: 0.3), value: page)
                 .frame(width: width, height: height, alignment: .leading)
+                .contentShape(Rectangle())
                 .gesture(DragGesture()
                     .onChanged { value in
-                        controlOffset = value.translation.width - width * CGFloat(thisControl.rawValue)
+                        dragOffset = value.translation.width
                     }
                     .onEnded { value in
-                        if -value.predictedEndTranslation.width > width / 2,
-                           let nextControl = Control(rawValue: thisControl.rawValue + 1) {
-                            thisControl = nextControl
-                        }
-                        if value.predictedEndTranslation.width > width / 2,
-                           let nextControl = Control(rawValue: thisControl.rawValue - 1) {
-                            thisControl = nextControl
+                        let swipe = value.predictedEndTranslation.width
+                        var next = page
+                        if -swipe > width / 2, page == .pcb {
+                            next = .tty
+                        } else if swipe > width / 2, page == .tty {
+                            next = .pcb
+                        } else if swipe > width / 2, page == .pcb, Studio.isAvailable {
+                            next = .navigator
                         }
                         withAnimation {
-                            controlOffset = -width * CGFloat(thisControl.rawValue)
+                            page = next
+                            dragOffset = 0
                         }
                     }
                 )
-                .onRotate(isPortrait: $isPortrait) { _ in
-                    withAnimation {
-                        controlOffset = -width * CGFloat(thisControl.rawValue)
-                    }
-                }
+                .onRotate(isPortrait: $isPortrait) { _ in }
                 .modifier(BoardLoading(isLoading: $isLoading))
-                .onChange(of: thisControl, initial: true) {
+                .modifier(BoardPageRequests(page: $page))
+                .modifier(BoardNotice())
+                .onChange(of: control, initial: true) {
                     Task {
-                        circuitIO.control = thisControl
+                        circuitIO.control = control
                         await circuitIO.reset()
                     }
                     watchdog.alarm = false
                     watchdog.restart(interval)
                 }
                 
+                navigatorLayer(width: width)
+
                 // always-present overlay, opacity-animated
                 ZStack {
                     Color.black.opacity(0.3)
@@ -105,18 +118,7 @@ struct Circuit: View {
         }
         .ignoresSafeArea(.all)
         .overlay(alignment: .bottomLeading) {
-            // Stacked so the buttons stay clear of the keypad on iPhone.
-            VStack(alignment: .leading, spacing: sizeClass == .compact ? 6 : 10) {
-                BoardButton()
-                    .selectableLabel("Load")
-                StudioButton()
-                    .selectableLabel("Project Navigator")
-                SettingsButton()
-                    .selectableLabel("Settings")
-                HelpButton()
-                    .selectableLabel("Help")
-            }
-            .padding(sizeClass == .compact ? 6 : 12)
+            BoardButtons(page: page)
         }
         .sheet(item: $helpCenter.sheet) { sheet in
             HelpSheetView(sheet: sheet)
@@ -124,6 +126,195 @@ struct Circuit: View {
         }
         .environmentObject(watchdog)
         .environmentObject(circuitIO)
+    }
+}
+
+extension Circuit {
+    private var control: Control {
+        page == .tty ? .tty : .pcb
+    }
+
+    // The board moves with the finger; with the Navigator showing it sits
+    // just off screen to the right, as if the Navigator were the page
+    // before it.
+    private func boardOffset(width: CGFloat) -> CGFloat {
+        switch page {
+        case .tty: dragOffset - width
+        case .navigator: width
+        case .pcb: dragOffset
+        }
+    }
+
+    // The Project Navigator lies off screen to the left, attached to the
+    // board's left edge, so dragging the board right pulls it in. It is a layer above the board/TTY scroller
+    // rather than a page inside it: inside, the scroller and its swipe took
+    // touches meant for the editor, tab strip and toolbar. A swipe left
+    // anywhere on it except the editor text returns to the board (see
+    // NavigatorSwipeBack).
+    @ViewBuilder
+    private func navigatorLayer(width: CGFloat) -> some View {
+        if Studio.isAvailable {
+            let shown = page == .navigator
+            let pulling = page == .pcb
+            StudioPage()
+                .padding(safeArea)
+                .background(Color(uiColor: .systemBackground))
+                .offset(x: shown ? 0 : (pulling ? dragOffset - width : -width))
+                .animation(.easeInOut(duration: 0.3), value: page)
+                .allowsHitTesting(shown)
+                .background { NavigatorSwipeBack() }
+        }
+    }
+}
+
+// The swipe left from the Navigator back to the board. A SwiftUI gesture
+// loses to the UIKit views inside the Navigator (sidebar list, editor
+// scroll view), so this is a UIKit swipe recognizer on the window that runs
+// alongside every other gesture. It acts only while the Navigator page is
+// showing, and ignores swipes that start in the editor text, which scrolls
+// sideways.
+struct NavigatorSwipeBack: UIViewRepresentable {
+    func makeUIView(context: Context) -> SwipeBackView { SwipeBackView() }
+    func updateUIView(_ uiView: SwipeBackView, context: Context) {}
+}
+
+final class SwipeBackView: UIView, UIGestureRecognizerDelegate {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        // Only a host for the window's recognizer. It is laid out over the
+        // whole board (the Navigator's offset does not move it), so it must
+        // never take touches itself, or the keypad goes dead.
+        isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    private lazy var swipe: UISwipeGestureRecognizer = {
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped))
+        swipe.direction = .left
+        swipe.cancelsTouchesInView = false
+        swipe.delegate = self
+        return swipe
+    }()
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        swipe.view?.removeGestureRecognizer(swipe)
+        window?.addGestureRecognizer(swipe)
+    }
+
+    @objc private func swiped() {
+        BoardCenter.shared.page = .pcb
+    }
+
+    // Trackpad and mouse-wheel scrolling is never a swipe back: it belongs
+    // to whatever is under the pointer (the editor scrolls sideways).
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldReceive event: UIEvent) -> Bool {
+        event.type != .scroll && event.type != .transform
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldReceive touch: UITouch) -> Bool {
+        guard BoardCenter.shared.currentPage == .navigator else { return false }
+        var view = touch.view
+        while let current = view {
+            if current is NoWrapTextView { return false }
+            view = current.superview
+        }
+        return true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
+    }
+}
+
+// A message across the top of the board for a few seconds; tap to dismiss.
+struct BoardNotice: ViewModifier {
+    @ObservedObject private var boardCenter = BoardCenter.shared
+    @State private var dismissTask: Task<Void, Never>?
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if let text = boardCenter.notice {
+                    Text(text)
+                        .font(.callout.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.regularMaterial, in: Capsule())
+                        .shadow(radius: 6)
+                        .padding(.top, 60)
+                        .padding(.horizontal, 20)
+                        .onTapGesture { boardCenter.notice = nil }
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.easeInOut(duration: 0.3), value: boardCenter.notice)
+            .onChange(of: boardCenter.notice) {
+                dismissTask?.cancel()
+                guard boardCenter.notice != nil else { return }
+                dismissTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)
+                    if !Task.isCancelled { boardCenter.notice = nil }
+                }
+            }
+    }
+}
+
+// Slides Circuit to a page asked for elsewhere (board buttons, menu
+// commands, Send to Emulator). Kept out of Circuit's body, whose modifier
+// chain is already at the type checker's limit.
+struct BoardPageRequests: ViewModifier {
+    @Binding var page: BoardPage
+    @ObservedObject private var boardCenter = BoardCenter.shared
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: boardCenter.page) {
+                guard let request = boardCenter.page else { return }
+                boardCenter.page = nil
+                guard BoardPage.all.contains(request) else { return }
+                withAnimation { page = request }
+            }
+            .onChange(of: page, initial: true) {
+                boardCenter.currentPage = page
+            }
+    }
+}
+
+// The button stack beside the board, also shown over the TTY and Navigator
+// pages. Stacked so the buttons stay clear of the keypad on iPhone. Hidden
+// on the Navigator page while its sidebar is collapsed, where it would
+// cover the editor; swiping still returns to the board.
+struct BoardButtons: View {
+    let page: BoardPage
+    @ObservedObject private var studio = StudioStore.shared
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        let hidden = page == .navigator && studio.pageSidebarHidden
+        VStack(alignment: .leading, spacing: sizeClass == .compact ? 6 : 10) {
+            BoardButton()
+                .selectableLabel("Load")
+            TtyButton()
+                .selectableLabel("TTY")
+            StudioButton()
+                .selectableLabel("Project Navigator")
+            SettingsButton()
+                .selectableLabel("Settings")
+            HelpButton()
+                .selectableLabel("Help")
+        }
+        .padding(sizeClass == .compact ? 6 : 12)
+        .opacity(hidden ? 0 : 1)
+        .allowsHitTesting(!hidden)
+        .animation(.easeInOut(duration: 0.2), value: hidden)
     }
 }
 
@@ -230,6 +421,7 @@ class CircuitIO: ObservableObject {
         await i8279.reset()
         
         self.SOD = ""
+        pendingSOD = ""
         await i8155.SID(control == .tty ? 0x80 : 0x00)
         
         resume()
@@ -240,7 +432,7 @@ class CircuitIO: ObservableObject {
     }
 
     // The monitor ROM occupies 0000-0FFF; RAM and I/O start at 1000.
-    static let romSize = 0x1000
+    nonisolated static let romSize = 0x1000
 
     // Replaces the whole ROM, so nothing of a previous monitor survives.
     func loadMonitor(_ bytes: Data) {
@@ -297,6 +489,24 @@ class CircuitIO: ObservableObject {
     @Published var CLK: Double = 0
     // serial output data
     @Published var SOD = ""
+
+    // Serial output arrives a character at a time at CPU speed. Publishing
+    // each one redrew the whole board view per character, which starved
+    // the page-swipe animation; batch them at display rate instead.
+    private var pendingSOD = ""
+    private var sodFlushScheduled = false
+
+    func appendSOD(_ character: Character) {
+        pendingSOD.append(character)
+        guard !sodFlushScheduled else { return }
+        sodFlushScheduled = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 33_000_000)
+            SOD += pendingSOD
+            pendingSOD = ""
+            sodFlushScheduled = false
+        }
+    }
     
     // I8279
     // address fields 1...4 (half-bytes swapped, positive logic)
@@ -476,8 +686,17 @@ struct Sdk85: App {
         }
         .commands {
             BoardCommands()
+            StudioCommands()
             SettingsCommands()
             HelpCommands()
+        }
+
+        // The Studio is its own window so it can sit beside the board (Split
+        // View, Stage Manager, or a separate Mac window). Presenting one
+        // fixed value means opening it again brings the existing window
+        // forward instead of making a second one.
+        WindowGroup("Project Navigator", id: Studio.windowID, for: String.self) { _ in
+            StudioView(inWindow: true)
         }
     }
 }

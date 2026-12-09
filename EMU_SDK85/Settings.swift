@@ -8,9 +8,11 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.keyClick) private var keyClick = SettingsDefault.keyClick
     @AppStorage(SettingsKey.ttyFont) private var ttyFont = SettingsDefault.ttyFont
     @AppStorage(SettingsKey.ttyColor) private var ttyColor = SettingsDefault.ttyColor
+    @AppStorage(SettingsKey.asmWriteHex) private var asmWriteHex = SettingsDefault.asmWriteHex
+    @AppStorage(SettingsKey.asmWriteListing) private var asmWriteListing = SettingsDefault.asmWriteListing
+    @AppStorage(SettingsKey.asmWriteBinary) private var asmWriteBinary = SettingsDefault.asmWriteBinary
 
     @Environment(\.dismiss) private var dismiss
-    @State private var showChanges = false
 
     private var versionInfo: String {
         let info = Bundle.main.infoDictionary
@@ -55,22 +57,36 @@ struct SettingsView: View {
                     }
                 }
 
+                if Studio.isAvailable {
+                    Section {
+                        Toggle("Write Intel HEX (.hex)", isOn: $asmWriteHex)
+                        Toggle("Write listing (.lst)", isOn: $asmWriteListing)
+                        Toggle("Write binary (.bin)", isOn: $asmWriteBinary)
+                    } header: {
+                        Text("Assembler")
+                    } footer: {
+                        Text("Files written next to the source when it is "
+                             + "assembled. Send to Emulator uses the .hex. A "
+                             + "monitor (a program starting below 1000H) gets "
+                             + "a full 4 kB ROM image .bin; any other program "
+                             + "gets a .bin only when it occupies one "
+                             + "continuous address range.")
+                    }
+                }
+
                 Section("About") {
                     LabeledContent("Version (Build)", value: versionInfo)
                     NavigationLink("Acknowledgements") {
                         AcknowledgementsView()
                     }
-                    Button("Changes From Original SP4 Version") {
-                        showChanges = true
+                    NavigationLink("Changes From Original SP4 Version") {
+                        MarkdownDocView(resource: "Changes From Original SP4 Version")
+                            .navigationTitle("Changes")
+                            .navigationBarTitleDisplayMode(.inline)
                     }
                 }
             }
             .navigationTitle("Settings")
-            .navigationDestination(isPresented: $showChanges) {
-                MarkdownDocView(resource: "Changes From Original SP4 Version")
-                    .navigationTitle("Changes")
-                    .navigationBarTitleDisplayMode(.inline)
-            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

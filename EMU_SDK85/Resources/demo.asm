@@ -134,4 +134,14 @@ FRAME2D: DB BLANK,BLANK
 FRAME3A: DB CHEX,ZERO,DHEX,EHEX         ; "C0DE"
 FRAME3D: DB FOUR,TWO                    ; "42"
 
-        END
+; ------------------------------------------------------------
+; START ADDRESS
+; The operand of END names where the program starts running. It does
+; not change the code: the assembler only records it. Here it is MAIN
+; (203CH), not 2000H where the code begins, because the subroutines
+; come first: GO 2000 would start in the middle of OUTADDR and crash.
+; After Send to Emulator, the Project Navigator reads this address and
+; shows what to type on the keypad: GO, 203C, EXEC.
+; Without an operand (a bare END) the start address is unknown.
+; ------------------------------------------------------------
+        END MAIN

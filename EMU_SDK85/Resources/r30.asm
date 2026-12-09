@@ -263,4 +263,13 @@ NONSNS: DB 0B6H, 02FH, 0DDH, 00DH, 038H, 081H ; 5 random frames
 R30:    DB 0FFH, 0FFH, 0FFH, r_PAT,THREE,ZERO ; "   r30"
         DB 09FH, 0FBH, 0FBH, 0FBH, 0FBH, 0FBH ; broom
 
-        END
+; ------------------------------------------------------------
+; START ADDRESS
+; The operand of END names where the program starts running. It does
+; not change the code: the assembler only records it. Here START is
+; the first instruction, at 4000H. After Send to Emulator, the Project
+; Navigator reads this address and shows what to type on the keypad:
+; GO, 4000, EXEC.
+; Without an operand (a bare END) the start address is unknown.
+; ------------------------------------------------------------
+        END START

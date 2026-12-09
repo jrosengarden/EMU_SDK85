@@ -10,6 +10,9 @@ enum SettingsKey {
     static let ttyFont = "ttyFont"
     static let ttyColor = "ttyColor"
     static let showSelectableAreas = "showSelectableAreas"
+    static let asmWriteHex = "asmWriteHex"
+    static let asmWriteListing = "asmWriteListing"
+    static let asmWriteBinary = "asmWriteBinary"
 }
 
 enum SettingsDefault {
@@ -18,6 +21,9 @@ enum SettingsDefault {
     static let keyClick = true
     static let ttyFont = "Glass_TTY_VT220"
     static let ttyColor = "Green"
+    static let asmWriteHex = true
+    static let asmWriteListing = true
+    static let asmWriteBinary = false
 }
 
 extension UserDefaults {
@@ -28,6 +34,9 @@ extension UserDefaults {
             SettingsKey.keyClick: SettingsDefault.keyClick,
             SettingsKey.ttyFont: SettingsDefault.ttyFont,
             SettingsKey.ttyColor: SettingsDefault.ttyColor,
+            SettingsKey.asmWriteHex: SettingsDefault.asmWriteHex,
+            SettingsKey.asmWriteListing: SettingsDefault.asmWriteListing,
+            SettingsKey.asmWriteBinary: SettingsDefault.asmWriteBinary,
         ])
     }
 }

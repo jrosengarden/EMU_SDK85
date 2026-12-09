@@ -46,7 +46,9 @@ struct Pcb: View {
                 // Tapping a memory chip loads into it.
                 SelectableArea(title: "Load Monitor ROM", color: .orange,
                                highlighted: helpCenter.showSelectableAreas) {
-                    BoardCenter.shared.request = .loadMonitor
+                    // Same picker as Load Program: a file whose data lies in
+                    // the ROM offers to install itself as the monitor.
+                    BoardCenter.shared.request = .loadProgram
                 }
                 .frame(width: rom.width, height: rom.height)
                 .position(x: rom.midX, y: rom.midY)

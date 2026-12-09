@@ -30,10 +30,9 @@ struct Monitor: View {
                         .font(Font.custom(ttyFont, size: derivedFontSize))
                         .id(monitor)
                 }
+                // Output arrives in batches that may end mid-line, so
+                // follow every update.
                 .onChange(of: circuitIO.SOD) {
-                    guard
-                        circuitIO.SOD.last == "\r\n" // https://forums.swift.org/t/unexpected-length-of-r-n/37652
-                    else { return }
                     proxy.scrollTo(monitor, anchor: .bottom)
                 }
             }

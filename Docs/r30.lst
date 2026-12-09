@@ -275,7 +275,16 @@ asm85 8085 Assembler v1.5 by nib
 4138 9f fb fb fb   262:         DB 09FH, 0FBH, 0FBH, 0FBH, 0FBH, 0FBH ; broom
      fb fb 
                    263: 
-                   264:         END
+                   266: ; ------------------------------------------------------------
+                   267: ; START ADDRESS
+                   268: ; The operand of END names where the program starts running. It does
+                   269: ; not change the code: the assembler only records it. Here START is
+                   270: ; the first instruction, at 4000H. After Send to Emulator, the Project
+                   271: ; Navigator reads this address and shows what to type on the keypad:
+                   272: ; GO, 4000, EXEC.
+                   273: ; Without an operand (a bare END) the start address is unknown.
+                   274: ; ------------------------------------------------------------
+                   275:         END START
 
 264 lines, 0 errors, 0 warnings
 

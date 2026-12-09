@@ -651,9 +651,17 @@ final class Assembler8085 {
             return String(chars[start..<i])
         }
 
+        // A name in column 1 is a label. Intel's rule: it needs a colon,
+        // unless it names an EQU or SET symbol (checked below), so a stray
+        // word typed at the start of a line is an error, not a silent label.
+        var bareColumnOneName = false
         if let first = chars.first, !isSpace(first) {
             f.label = readWord()
-            if i < chars.count, chars[i] == ":" { i += 1 }
+            if i < chars.count, chars[i] == ":" {
+                i += 1
+            } else {
+                bareColumnOneName = true
+            }
         }
         skipSpace()
         var word = readWord()
@@ -669,6 +677,15 @@ final class Assembler8085 {
         }
         if let label = f.label, !isValidName(label) {
             f.error = "'\(label)' is not a valid label"
+            return f
+        }
+        let directive = word.uppercased()
+        if bareColumnOneName, let label = f.label,
+           !["EQU", "SET", "=", "MACRO"].contains(directive) {
+            f.error = word.isEmpty
+                ? "'\(label)' in column 1 needs a colon to be a label (\(label):), "
+                    + "or indent it to use it as an instruction"
+                : "label '\(label)' needs a colon (\(label):)"
             return f
         }
         guard !word.isEmpty else { return f }

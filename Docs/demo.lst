@@ -136,7 +136,17 @@ asm85 8085 Assembler v1.5 by nib
 2096 6c 0c 1a 68   134: FRAME3A: DB CHEX,ZERO,DHEX,EHEX         ; "C0DE"
 209a 99 4a         135: FRAME3D: DB FOUR,TWO                    ; "42"
                    136: 
-                   137:         END
+                   137: ; ------------------------------------------------------------
+                   138: ; START ADDRESS
+                   139: ; The operand of END names where the program starts running. It does
+                   140: ; not change the code: the assembler only records it. Here it is MAIN
+                   141: ; (203CH), not 2000H where the code begins, because the subroutines
+                   142: ; come first: GO 2000 would start in the middle of OUTADDR and crash.
+                   143: ; After Send to Emulator, the Project Navigator reads this address and
+                   144: ; shows what to type on the keypad: GO, 203C, EXEC.
+                   145: ; Without an operand (a bare END) the start address is unknown.
+                   146: ; ------------------------------------------------------------
+                   147:         END MAIN
 
 137 lines, 0 errors, 0 warnings
 

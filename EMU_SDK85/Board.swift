@@ -84,6 +84,10 @@ struct BoardButton: View {
         // iOS reverses a menu that opens upward from the bottom of the
         // screen; keep the items in declared order everywhere.
         .menuOrder(.fixed)
+        // Plain, like the other board buttons: the default menu style adds
+        // its own padding around the label on iOS 26 and later.
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .accessibilityLabel("Load")
         .help("Load a program or monitor ROM")
     }
@@ -243,10 +247,13 @@ struct BoardLoading: ViewModifier {
         load { circuitIO.load(bytes: file.data, atMemoryAddress: address) }
     }
 
-    // Intel HEX carries its own addresses, so it loads with no prompt.
+    // Intel HEX carries its own addresses, so it loads with no prompt. A
+    // banner then shows what was loaded and, when the file names its start
+    // address, what to key in to run it.
     private func loadIntelHex(_ file: LoadedFile) {
         do {
-            let blocks = try IntelHex.parse(file.data)
+            let contents = try IntelHex.read(file.data)
+            let blocks = contents.blocks
             if let lowest = blocks.map({ Int($0.address) }).min(), lowest < CircuitIO.romSize {
                 romLoad = .hex(file, blocks)
                 return
@@ -256,6 +263,11 @@ struct BoardLoading: ViewModifier {
                     circuitIO.load(bytes: block.bytes, atMemoryAddress: block.address)
                 }
             }
+            var notice = "Loaded \(file.url.lastPathComponent): \(contents.range)."
+            if let start = contents.start {
+                notice += String(format: " To run: GO, %04X, EXEC", start)
+            }
+            BoardCenter.shared.notice = notice
         } catch let error as IntelHex.ParseError {
             loadError = "\(file.url.lastPathComponent): \(error.message)"
         } catch {

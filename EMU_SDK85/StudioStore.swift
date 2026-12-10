@@ -41,36 +41,116 @@ final class StudioStore: ObservableObject {
     // they do not cover the editor.
     @Published var pageSidebarHidden = false
 
-    let root: URL
+    // The folder holding the projects (Settings > Projects Location).
+    @Published private(set) var root: URL
     private let fileManager = FileManager.default
 
     // Run address of each .hex assembled this session: the END operand, or
     // the lowest address. Only used for the GO hint after Send to Emulator.
     private var runAddresses: [URL: Int] = [:]
 
-    // The bundled sources, copied into a Samples project on first use.
-    static let sampleSources = ["sdk85", "demo", "r30", "8085_Test"]
+    // The bundled sources, copied into a Samples project at launch.
+    static let sampleSources = ["sdk85", "demo", "r30", "8085_Test", "cputest"]
 
     private init() {
-        root = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        root = ProjectsLocation.resolve()
         seedSamples()
         refresh()
+    }
+
+    // Switches the projects folder. Move carries every project (and any
+    // loose file) across, renaming on a name clash; otherwise the old
+    // folder is left as it is. Samples is always set up in the new folder.
+    // Open tabs are saved and closed, since their files move or drop out
+    // of view.
+    func changeRoot(to newRoot: URL, move: Bool) {
+        for tab in tabs where tab.isDirty { save(tab) }
+        tabs.removeAll()
+        activeURL = nil
+
+        let oldRoot = root
+        try? fileManager.createDirectory(at: newRoot, withIntermediateDirectories: true)
+        var moved = 0
+        var failed: [String] = []
+        // Only a folder that belongs wholly to the Navigator is emptied.
+        if move && ProjectsLocation.isDedicated(oldRoot) {
+            for item in contents(of: oldRoot) {
+                let target = uniqueURL(for: item.lastPathComponent, in: newRoot)
+                do {
+                    try fileManager.moveItem(at: item, to: target)
+                    moved += 1
+                } catch {
+                    failed.append(item.lastPathComponent)
+                }
+            }
+        }
+        guard ProjectsLocation.remember(newRoot) else {
+            log(.error, "Cannot keep access to \(newRoot.path). The projects "
+                + "location was not changed.")
+            refresh()
+            return
+        }
+        if !ProjectsLocation.isAppFolder(oldRoot) {
+            oldRoot.stopAccessingSecurityScopedResource()
+        }
+        root = newRoot
+        seedSamples()
+        refresh()
+        let place = ProjectsLocation.displayName(newRoot)
+        if move {
+            log(.success, "Projects folder is now \(place): moved \(count(moved, "item")).")
+        } else {
+            log(.success, "Projects folder is now \(place). The old projects were left in "
+                + "\(ProjectsLocation.displayName(oldRoot)).")
+        }
+        if !failed.isEmpty {
+            log(.error, "Could not move: \(failed.joined(separator: ", ")).")
+        }
+    }
+
+    // "name", or "name 2", "name 3"... if the name is taken in `folder`.
+    private func uniqueURL(for name: String, in folder: URL) -> URL {
+        let base = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        var candidate = folder.appendingPathComponent(name)
+        var n = 2
+        while fileManager.fileExists(atPath: candidate.path) {
+            let numbered = ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"
+            candidate = folder.appendingPathComponent(numbered)
+            n += 1
+        }
+        return candidate
     }
 
     var activeTab: StudioTab? {
         tabs.first { $0.url == activeURL }
     }
 
+    // Where Load Program's file picker opens: the active tab's folder,
+    // else Samples, else the projects root.
+    var pickerStartFolder: URL {
+        if let folder = activeURL?.deletingLastPathComponent(),
+           fileManager.fileExists(atPath: folder.path) {
+            return folder
+        }
+        let samples = root.appendingPathComponent("Samples", isDirectory: true)
+        return fileManager.fileExists(atPath: samples.path) ? samples : root
+    }
+
     // MARK: - Projects
 
+    // Copies in any bundled sample the Samples folder lacks, so samples
+    // added in an app update reach existing users. A sample that is
+    // already there is never overwritten (the user may have edited it).
     private func seedSamples() {
         let samples = root.appendingPathComponent("Samples", isDirectory: true)
-        guard !fileManager.fileExists(atPath: samples.path) else { return }
         try? fileManager.createDirectory(at: samples, withIntermediateDirectories: true)
         for name in Self.sampleSources {
-            guard let source = Bundle.main.url(forResource: name, withExtension: "asm") else { continue }
-            try? fileManager.copyItem(at: source,
-                                      to: samples.appendingPathComponent("\(name).asm"))
+            let target = samples.appendingPathComponent("\(name).asm")
+            guard !fileManager.fileExists(atPath: target.path),
+                  let source = Bundle.main.url(forResource: name, withExtension: "asm")
+            else { continue }
+            try? fileManager.copyItem(at: source, to: target)
         }
     }
 
@@ -404,25 +484,19 @@ final class StudioStore: ObservableObject {
             return
         }
         guard let data = try? Data(contentsOf: url),
-              let blocks = try? IntelHex.parse(data),
-              let start = blocks.map({ Int($0.address) }).min(),
-              let end = blocks.map({ Int($0.address) + $0.bytes.count - 1 }).max()
+              let contents = try? IntelHex.read(data)
         else { return }   // the board reports an unreadable file
-        // The start address comes from the program's END operand; without
-        // one it is not known, so the hint does not guess.
-        let range = String(format: "%04X-%04X", start, end)
+        // The start address is in the .hex (from the END operand). Older
+        // files lack it: fall back to the END operand of the source.
+        // Without either it is not known, so the hint does not guess. The
+        // board shows its own banner from the file.
         let hint: String
-        if let run = runAddresses[url] ?? sourceRunAddress(for: url) {
+        if let run = contents.start.map(Int.init) ?? runAddresses[url] ?? sourceRunAddress(for: url) {
             hint = String(format: "To run: GO, %04X, EXEC", run)
         } else {
             hint = "To run: GO, its start address, EXEC (END <address> in the source makes this exact)"
         }
-        log(.success, "Sent \(name) to the board: \(range). \(hint).")
-        // Below 1000H the board asks whether to install a monitor; a GO
-        // hint would not apply.
-        if start >= CircuitIO.romSize {
-            BoardCenter.shared.notice = "Loaded \(name): \(range). \(hint)"
-        }
+        log(.success, "Sent \(name) to the board: \(contents.range). \(hint).")
     }
 
     // The END operand of the .asm beside a .hex, for a program not

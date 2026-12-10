@@ -10,7 +10,7 @@ struct Pcb: View {
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     
     @AppStorage(SettingsKey.watchdogInterval) private var interval = SettingsDefault.watchdogInterval
-    
+
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
@@ -117,3 +117,4 @@ struct SelectableArea: View {
             .animation(.easeInOut(duration: 0.2), value: highlighted)
     }
 }
+

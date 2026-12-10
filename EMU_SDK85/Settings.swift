@@ -58,6 +58,7 @@ struct SettingsView: View {
                 }
 
                 if Studio.isAvailable {
+                    ProjectsLocationSection()
                     Section {
                         Toggle("Write Intel HEX (.hex)", isOn: $asmWriteHex)
                         Toggle("Write listing (.lst)", isOn: $asmWriteListing)

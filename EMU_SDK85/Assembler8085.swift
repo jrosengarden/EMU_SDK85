@@ -38,6 +38,8 @@ struct AsmResult {
     var warningCount: Int { messages.filter { $0.kind == .warning }.count }
 
     // Intel HEX text: 16-byte data records, then the end-of-file record.
+    // As in Intel's 8-bit format, the end record's address field holds
+    // the start address (the END operand), or 0000 when there is none.
     func intelHex() -> String {
         var out = ""
         for block in blocks {
@@ -56,7 +58,10 @@ struct AsmResult {
                 offset += count
             }
         }
-        return out + ":00000001FF\n"
+        let start = (entryPoint ?? 0) & 0xFFFF
+        let end: [UInt8] = [0, UInt8(start >> 8), UInt8(start & 0xFF), 1]
+        let sum = end.reduce(UInt8(0)) { $0 &+ $1 }
+        return out + ":" + (end + [0 &- sum]).map { String(format: "%02X", $0) }.joined() + "\n"
     }
 }
 

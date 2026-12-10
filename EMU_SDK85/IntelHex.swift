@@ -12,12 +12,31 @@ enum IntelHex {
         let message: String
     }
 
+    struct Contents {
+        let blocks: [Block]
+        // Where the program starts, if the file says. Only used to tell
+        // the user what to type after GO; the monitor owns the PC.
+        let start: UInt16?
+
+        // "2000-2045": lowest to highest loaded address.
+        var range: String {
+            let low = blocks.map { Int($0.address) }.min() ?? 0
+            let high = blocks.map { Int($0.address) + $0.bytes.count - 1 }.max() ?? 0
+            return String(format: "%04X-%04X", low, high)
+        }
+    }
+
+    static func parse(_ data: Data) throws -> [Block] {
+        try read(data).blocks
+    }
+
     // Returns the data blocks in file order, adjacent records merged.
     // Record types: 00 data, 01 end of file. 02 and 04 (extended address)
     // are accepted only when they select segment 0, since anything else
-    // lies beyond 64 KB. 03 and 05 (start address) are ignored: on an
-    // SDK-85 the user starts a program with GO.
-    static func parse(_ data: Data) throws -> [Block] {
+    // lies beyond 64 KB. The start address comes from the end record's
+    // address field (Intel 8-bit format; 0000 means none), or from a
+    // 03 or 05 start record.
+    static func read(_ data: Data) throws -> Contents {
         guard let text = String(data: data, encoding: .ascii) else {
             throw ParseError(message: "The file is not a text file.")
         }
@@ -26,6 +45,7 @@ enum IntelHex {
         var start: Int?
         var pending = Data()
         var sawEnd = false
+        var startAddress: UInt16?
 
         func flush() {
             if let s = start, !pending.isEmpty {
@@ -87,12 +107,19 @@ enum IntelHex {
                 }
             case 0x01:
                 sawEnd = true
+                if address != 0, startAddress == nil {
+                    startAddress = UInt16(address)
+                }
             case 0x02, 0x04:
                 guard payload.allSatisfy({ $0 == 0 }) else {
                     throw ParseError(message: "Line \(lineNumber) addresses memory beyond 64 KB.")
                 }
             case 0x03, 0x05:
-                break
+                // 03: CS then IP; 05: a 32-bit address. Keep the low 16 bits.
+                if count == 4 {
+                    startAddress = UInt16(payload[payload.startIndex + 2]) << 8
+                        | UInt16(payload[payload.startIndex + 3])
+                }
             default:
                 throw ParseError(message: "Line \(lineNumber) has an unknown record type.")
             }
@@ -102,6 +129,6 @@ enum IntelHex {
         guard !blocks.isEmpty else {
             throw ParseError(message: "The file contains no data.")
         }
-        return blocks
+        return Contents(blocks: blocks, start: startAddress)
     }
 }

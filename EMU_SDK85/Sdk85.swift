@@ -117,9 +117,7 @@ struct Circuit: View {
             }
         }
         .ignoresSafeArea(.all)
-        .overlay(alignment: .bottomLeading) {
-            BoardButtons(page: page)
-        }
+        .modifier(BoardButtonsOverlay(page: page, safeArea: safeArea))
         .sheet(item: $helpCenter.sheet) { sheet in
             HelpSheetView(sheet: sheet)
                 .environmentObject(circuitIO)
@@ -132,6 +130,19 @@ struct Circuit: View {
 extension Circuit {
     private var control: Control {
         page == .tty ? .tty : .pcb
+    }
+
+    // Where the keypad's left edge falls, with the photo drawn aspect-fill
+    // and pinned bottom-trailing as in Pcb.
+    static func keypadLeftEdge(in size: CGSize) -> CGFloat {
+        let scale = max(size.width / PcbPhoto.size.width,
+                        size.height / PcbPhoto.size.height)
+        return size.width - (PcbPhoto.size.width - PcbPhoto.keypad.minX) * scale
+    }
+
+    private static var keepsNavigatorLayer: Bool {
+        if #available(iOS 18.0, *) { return true }
+        return false
     }
 
     // The board moves with the finger; with the Navigator showing it sits
@@ -153,7 +164,12 @@ extension Circuit {
     // NavigatorSwipeBack).
     @ViewBuilder
     private func navigatorLayer(width: CGFloat) -> some View {
-        if Studio.isAvailable {
+        // On iOS 17 the layer, even off screen, stops every touch reaching
+        // the board (keypad, swipes, TTY keys), so there it exists only
+        // while showing or being pulled in. Later systems keep it always,
+        // which preserves the sidebar state between visits.
+        if Studio.isAvailable && (Self.keepsNavigatorLayer
+                                  || page == .navigator || dragOffset > 0) {
             let shown = page == .navigator
             let pulling = page == .pcb
             StudioPage()
@@ -292,6 +308,36 @@ struct BoardPageRequests: ViewModifier {
 // pages. Stacked so the buttons stay clear of the keypad on iPhone. Hidden
 // on the Navigator page while its sidebar is collapsed, where it would
 // cover the editor; swiping still returns to the board.
+// Places the board buttons: bottom left, or top left when a narrow window
+// crops the photo so far that the keypad (bottom right of the photo)
+// reaches the bottom left corner. Nothing on the board is tapped up there.
+struct BoardButtonsOverlay: ViewModifier {
+    let page: BoardPage
+    let safeArea: EdgeInsets
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            GeometryReader { geometry in
+                let crowded = page == .pcb
+                    && Circuit.keypadLeftEdge(in: geometry.size)
+                        < (sizeClass == .compact ? 46 : 140)
+                // The window's insets are applied as one fixed padding: left
+                // to the system, each button was pushed in by a different
+                // amount near the rounded screen corners (an arc on iPhone).
+                BoardButtons(page: page)
+                    .padding(.leading, safeArea.leading)
+                    .padding(crowded ? .top : .bottom,
+                             crowded ? safeArea.top : safeArea.bottom)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: crowded ? .topLeading : .bottomLeading)
+                    .animation(.easeInOut(duration: 0.2), value: crowded)
+            }
+            .ignoresSafeArea()
+        }
+    }
+}
+
 struct BoardButtons: View {
     let page: BoardPage
     @ObservedObject private var studio = StudioStore.shared
@@ -697,6 +743,14 @@ struct Sdk85: App {
         // forward instead of making a second one.
         WindowGroup("Project Navigator", id: Studio.windowID, for: String.self) { _ in
             StudioView(inWindow: true)
+        }
+
+        // Each Help menu PDF in its own movable, resizable window, keyed by
+        // the document so reopening one brings its window forward.
+        WindowGroup("Help", id: HelpDoc.windowID, for: String.self) { $name in
+            if let doc = name.flatMap(HelpDoc.init(rawValue:)) {
+                HelpDocView(doc: doc, inWindow: true)
+            }
         }
     }
 }

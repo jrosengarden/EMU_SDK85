@@ -22,8 +22,10 @@ struct BinFileLoader: UIViewControllerRepresentable {
         let controller = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes)
         controller.delegate = context.coordinator
         controller.allowsMultipleSelection = false
-        // Start in the Studio's projects, where assembled programs are.
-        controller.directoryURL = StudioStore.shared.root
+        // Start beside the file being edited in the Navigator, where its
+        // assembled .hex and .bin are; else in Samples. The projects live in
+        // the app's sandbox, which is hard to find by hand on a Mac.
+        controller.directoryURL = StudioStore.shared.pickerStartFolder
 
         return controller
     }

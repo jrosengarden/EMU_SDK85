@@ -74,6 +74,9 @@ struct StudioView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
         }
+        // Sidebar beside the editor, never over it: the automatic style lays
+        // it over the editor in iPad portrait and hides it on a tap there.
+        .navigationSplitViewStyle(.balanced)
         // On its own view: two alerts on one view would not both show.
         .background {
             Color.clear
@@ -110,6 +113,7 @@ struct StudioView: View {
         .onDisappear {
             if inWindow { store.isInWindow = false }
         }
+        .modifier(ProjectsLocationTip(inWindow: inWindow))
         .alert(deletePrompt, isPresented: deleteShown) {
             Button("Delete", role: .destructive) {
                 if let url = store.pendingDelete { store.delete(url) }
@@ -269,6 +273,7 @@ struct StudioSidebar: View {
         } label: {
             Label("New File", systemImage: "doc.badge.plus")
         }
+        RevealInFinderButton(url: folder)
         Divider()
         Button(role: .destructive) {
             cleanTarget = folder
@@ -421,6 +426,7 @@ struct StudioFileRow: View {
                     Label("Send to Emulator", systemImage: "arrow.right.circle")
                 }
             }
+            RevealInFinderButton(url: url.deletingLastPathComponent())
             Divider()
             Button(role: .destructive) {
                 store.requestDelete(url)
@@ -621,5 +627,22 @@ struct StudioConsoleRow: View {
         case .warning: .orange
         case .error: .red
         }
+    }
+}
+
+// Mac only: opens the folder in a Finder window. The projects live in the
+// app's sandbox container, hidden under ~/Library, so this is how a user
+// reaches the files, e.g. to drag a .hex or .bin onto the board.
+struct RevealInFinderButton: View {
+    let url: URL
+
+    var body: some View {
+        #if targetEnvironment(macCatalyst)
+        Button {
+            UIApplication.shared.open(url)
+        } label: {
+            Label("Reveal in Finder", systemImage: "folder")
+        }
+        #endif
     }
 }

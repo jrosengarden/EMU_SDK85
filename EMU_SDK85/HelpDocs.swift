@@ -27,6 +27,14 @@ enum HelpDoc: String, CaseIterable, Identifiable {
             ?? Bundle.main.url(forResource: rawValue, withExtension: "pdf",
                                subdirectory: "Help Docs")
     }
+
+    // Where the system allows several windows (iPad, Mac) each document
+    // opens in its own window, so it can be moved, resized and kept beside
+    // the board. Opening the same document again brings its window forward.
+    static let windowID = "helpDoc"
+    static var opensInWindow: Bool {
+        UIApplication.shared.supportsMultipleScenes
+    }
 }
 
 // Everything the Help menu can present.
@@ -92,10 +100,17 @@ extension View {
 // Menu items shared by the Help menu and the on-screen Help button.
 struct HelpMenuItems: View {
     @ObservedObject private var helpCenter = HelpCenter.shared
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ForEach(HelpDoc.allCases) { doc in
-            Button(doc.title) { HelpCenter.shared.sheet = .doc(doc) }
+            Button(doc.title) {
+                if HelpDoc.opensInWindow {
+                    openWindow(id: HelpDoc.windowID, value: doc.rawValue)
+                } else {
+                    HelpCenter.shared.sheet = .doc(doc)
+                }
+            }
         }
         Divider()
         Toggle("Show Selectable Areas", isOn: $helpCenter.showSelectableAreas)
@@ -155,6 +170,11 @@ struct HelpButton: View {
         // iOS reverses a menu that opens upward from the bottom of the
         // screen; keep the documents in declared order everywhere.
         .menuOrder(.fixed)
+        // Plain, like the other board buttons: the default menu style adds
+        // its own padding around the label on iOS 26 and later, which set
+        // this button off the column.
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .accessibilityLabel("Help")
         .help("Help, manuals and credits")
     }
@@ -162,6 +182,9 @@ struct HelpButton: View {
 
 struct HelpDocView: View {
     let doc: HelpDoc
+    // A window is closed with the system window controls; only the sheet
+    // needs a Done button.
+    var inWindow = false
     @Environment(\.dismiss) private var dismiss
     @StateObject private var pdf = PDFHolder()
 
@@ -178,7 +201,27 @@ struct HelpDocView: View {
             .navigationTitle(doc.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        pdf.zoom(by: 1 / PDFHolder.zoomStep)
+                    } label: {
+                        Label("Zoom Out", systemImage: "minus.magnifyingglass")
+                    }
+                    .keyboardShortcut("-", modifiers: .command)
+                    .help("Zoom out (⌘−)")
+                    Button {
+                        pdf.fitWidth()
+                    } label: {
+                        Label("Fit to Window", systemImage: "arrow.up.left.and.down.right.magnifyingglass")
+                    }
+                    .help("Fit the page to the window")
+                    Button {
+                        pdf.zoom(by: PDFHolder.zoomStep)
+                    } label: {
+                        Label("Zoom In", systemImage: "plus.magnifyingglass")
+                    }
+                    .keyboardShortcut("=", modifiers: .command)
+                    .help("Zoom in (⌘+)")
                     Button {
                         pdf.showFind()
                     } label: {
@@ -189,8 +232,10 @@ struct HelpDocView: View {
                           ? "Find in this document (⌘F)"
                           : "This scanned document has no searchable text")
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !inWindow {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
         }
@@ -206,6 +251,21 @@ final class PDFHolder: ObservableObject {
     func showFind() {
         view?.findInteraction.presentFindNavigator(showingReplace: false)
     }
+
+    static let zoomStep: CGFloat = 1.25
+
+    // A manual zoom stops the page refitting when the window is resized;
+    // Fit to Window turns refitting back on.
+    func zoom(by factor: CGFloat) {
+        guard let view else { return }
+        let scale = view.scaleFactor * factor
+        view.autoScales = false
+        view.scaleFactor = min(max(scale, view.minScaleFactor), view.maxScaleFactor)
+    }
+
+    func fitWidth() {
+        view?.autoScales = true
+    }
 }
 
 struct PDFKitView: UIViewRepresentable {
@@ -215,6 +275,7 @@ struct PDFKitView: UIViewRepresentable {
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
         view.autoScales = true
+        view.maxScaleFactor = 8
         view.displayMode = .singlePageContinuous
         // The system find bar: search field, next/previous, highlights,
         // and Cmd-F with a keyboard.

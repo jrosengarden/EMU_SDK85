@@ -13,15 +13,12 @@
   },
   "packages": [
     {
-      "kind": "remote",
-      "repository": "https://github.com/otabuzzman/z80",
-      "version": {
-        "up-to-next-major-version": "0.1.16",
-      },
+      "kind": "local",
+      "path": "Packages/z80",
     },
   ],
   "files": [
-    { "kind": "folder", "path": "EMU_SDK85", "file-types": { "Resources/8085_Test.asm": "text", "Resources/demo.asm": "text", "Resources/r30.asm": "text", "Resources/sdk85.asm": "text" }, "target-membership": [ "EMU_SDK85" ] },
+    { "kind": "folder", "path": "EMU_SDK85", "file-types": { "Resources/8085_Test.asm": "text", "Resources/cputest.asm": "text", "Resources/demo.asm": "text", "Resources/r30.asm": "text", "Resources/sdk85.asm": "text" }, "target-membership": [ "EMU_SDK85" ] },
     {
       "kind": "group",
       "name": "Products",
@@ -43,7 +40,6 @@
       ],
       "package-product-members": [
         {
-          "package": "z80",
           "product-name": "z80",
           "build-phase": { "build-phase": "frameworks" },
         },

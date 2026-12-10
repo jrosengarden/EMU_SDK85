@@ -13,6 +13,8 @@ enum SettingsKey {
     static let asmWriteHex = "asmWriteHex"
     static let asmWriteListing = "asmWriteListing"
     static let asmWriteBinary = "asmWriteBinary"
+    static let projectsBookmark = "projectsBookmark"
+    static let projectsTipShown = "projectsTipShown"
 }
 
 enum SettingsDefault {

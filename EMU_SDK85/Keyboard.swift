@@ -413,7 +413,7 @@ extension Keyboard {
 }
 
 extension Keyboard {
-    private static let defaultKeySound = KeySound(file: "vt100-keyprease-alpha.mp3", volume: 0.4)
+    static let defaultKeySound = KeySound(file: "vt100-keyprease-alpha.mp3", volume: 0.4)
 
     private static let keySound: Dictionary<Byte /* KeyConfig.code */, KeySound> = [
         0x1E: KeySound(file: "vt100-keypress-shift.mp3", volume: 0.3), // modifier: control

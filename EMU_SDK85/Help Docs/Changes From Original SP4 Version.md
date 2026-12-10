@@ -26,6 +26,21 @@ fixed, changed or added since it became a full Xcode project.
   software, so it now runs at the chosen CPU speed.
 - Fixed a start-up race that could stop the CPU just after a reset.
 
+## CPU fixes
+
+- The 8085 rotate instructions RLC and RRC now rotate. They used to drop
+  the bit shifted out instead of carrying it round to the other end, so
+  any program using them got wrong results; for example, the TTY
+  monitor's I command stored 11 22 33 as 01 02 03. The fix is in the
+  emulator's own copy of the Z80 CPU core.
+- The flags now behave as on an 8085, where the Z80 core differed: the
+  parity flag after arithmetic (so JPE and JPO work after ADD, SUB, CMP,
+  INR and DCR), INR and DCR leaving the carry alone (INR of FF also failed
+  to set zero), DAA keeping a carry, and DAD changing only the carry.
+- New sample program, cputest.asm: an 8085 instruction test that runs on
+  the board and shows PASS, or Err and the number of the failing test.
+  Samples added in an update now appear in an existing Samples folder.
+
 ## Board view
 
 - The live keypad and display now sit exactly over the keypad and display
@@ -81,16 +96,42 @@ fixed, changed or added since it became a full Xcode project.
   right from the board, tap the chip button, or choose Project Navigator
   (Command-0) in the File menu. It slides in over the board, following
   your finger. To go back, flick left anywhere on it except the editor
-  text, or tap the chip button again. Tabs shrink to fit the width instead of scrolling. Right-click (or touch and hold) the chip
+  text, or tap the chip button again. Tabs shrink to fit the width
+  instead of scrolling. Right-click (or touch and hold) the chip
   button to open it as a separate window beside the board instead. On
   iPhone the button explains that it is available on iPad and Mac.
 - New terminal button, above the chip button, slides to the TTY, as
   swiping left does. On their own page, the chip and terminal buttons
   slide back to the board. Moving to the Navigator page leaves the board
   running; only the TTY switches the board's control mode, as before.
+- On the TTY page, a Mac keyboard or an iPad hardware keyboard types into
+  the terminal, the same as the on-screen keys (letters sent as capitals,
+  Control combinations, Return, Delete, Esc and Tab). Fast typing is
+  queued so no character is lost.
 - Send to Emulator slides back to the board, where a banner shows the
   loaded address range and, when the source names its start address on
   END, what to type: GO, address, EXEC.
+- The assembler writes that start address into the .hex file (in the end
+  record, as Intel's format allows), so loading a .hex from Load Program
+  shows the same banner. A .bin holds only bytes, so it cannot.
+- Settings > Projects Location shows where the projects are kept, with a
+  folder button that opens it in Finder (Mac) or the Files app (iPad).
+  Change Location... picks any folder and keeps the projects in an
+  SDK85 Projects folder inside it; you choose whether to move the
+  existing projects there or leave them, and the Samples project is
+  always set up in the new folder. Use App Folder goes back to the
+  default. On Mac the default app folder is hidden in the sandbox, so the
+  first time the Navigator opens a one-time tip points to this setting.
+- On Mac, Reveal in Finder in the Navigator context menus opens the
+  folder in Finder.
+- The sidebar always sits beside the editor, in portrait too, instead of
+  covering the start of every line.
+- On iPadOS 17 the keypad, the swipes and the TTY keys work again with the
+  Project Navigator present.
+- In a narrow window (Split View, Stage Manager or windowed apps) the
+  board buttons move to the top left so they never cover the keypad, and
+  back to the bottom left when the window is widened.
+- The board buttons line up in a straight column on all iPhones.
 - New Folder button at the top of the sidebar.
 - A folder's context menu (right-click, or touch and hold) offers New
   File in that folder (.asm unless another extension is given; opens in
@@ -102,11 +143,12 @@ fixed, changed or added since it became a full Xcode project.
   files). An open tab for the file closes.
 - Projects are folders in the app's Documents folder, which on iPad also
   appears in the Files app. A Samples project holds the monitor source,
-  demo, r30 and the instruction set test.
+  demo, r30, the instruction set test and the CPU test.
 - Tabbed editor with line numbers: each open file keeps its own scroll
   position, cursor and undo. Lines do not wrap, keeping assembly columns
-  and listings aligned; the editor scrolls sideways instead. A dot on a tab marks unsaved changes. Save (Command-S) and
-  Assemble (Command-B) are in the File menu as well as on the toolbar.
+  and listings aligned; the editor scrolls sideways instead. A dot on a
+  tab marks unsaved changes. Save (Command-S) and Assemble (Command-B)
+  are in the File menu as well as on the toolbar.
 - Assemble (Command-B, or the file's context menu) uses the app's own
   8085 assembler. The console lists errors and warnings; tap one to jump
   to its line. Settings > Assembler chooses which files are written:
@@ -124,6 +166,10 @@ fixed, changed or added since it became a full Xcode project.
   and scrolling, and Find (magnifying glass or Command-F) with next and
   previous and every match highlighted. The 1980 manual, a scan with no
   text, now has a searchable text layer added by text recognition.
+- On iPad and Mac each document opens in its own window, which can be
+  moved, resized and kept beside the board while you work (Split View or
+  Stage Manager on iPad). Zoom In, Zoom Out and Fit to Window buttons
+  (Command-plus, Command-minus) sit beside Find.
 - Show Selectable Areas outlines the tappable ROM and RAM chips (orange and
   cyan) and labels the buttons beside the board. Its setting is remembered
   between launches.

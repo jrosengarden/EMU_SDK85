@@ -9,7 +9,7 @@ fixed, changed or added since it became a full Xcode project.
 - Converted from a Swift Playgrounds 4 app package into a full Xcode 27
   project.
 - Runs natively on the Mac (Mac Catalyst) as well as on iPad and iPhone.
-- Requires iOS / iPadOS 17 or later, the same as the original. On iPads
+- Requires iOS / iPadOS 18 or later (the original needed 17). On iPads
   without a menu bar, the on-screen buttons give access to everything.
 
 ## Emulation speed
@@ -126,8 +126,6 @@ fixed, changed or added since it became a full Xcode project.
   folder in Finder.
 - The sidebar always sits beside the editor, in portrait too, instead of
   covering the start of every line.
-- On iPadOS 17 the keypad, the swipes and the TTY keys work again with the
-  Project Navigator present.
 - In a narrow window (Split View, Stage Manager or windowed apps) the
   board buttons move to the top left so they never cover the keypad, and
   back to the bottom left when the window is widened.

@@ -2626,7 +2626,7 @@ asm85 8085 Assembler v1.5 by nib
 20ff 00           2620: USCSR:  DB       0 ; USER SHOULD STORE IMAGE OF CSR HERE EACH TIME
                   2621:                    ; /CSR IS CHANGED. OTHERWISE, SINGLE STEP
                   2622:                    ; /ROUTINE WILL DESTROY CSR CONTENTS.
-                  2623:         END
+                  2623:         END         ; runs from 0000 on RESET, not GO: no start address
 
 2623 lines, 0 errors, 0 warnings
 

@@ -294,4 +294,4 @@
         CPI 12H         ; FE 12
         RST 7           ; FF
 
-        END
+        END         ; an opcode table, not a program to run: no start address

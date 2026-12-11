@@ -140,11 +140,6 @@ extension Circuit {
         return size.width - (PcbPhoto.size.width - PcbPhoto.keypad.minX) * scale
     }
 
-    private static var keepsNavigatorLayer: Bool {
-        if #available(iOS 18.0, *) { return true }
-        return false
-    }
-
     // The board moves with the finger; with the Navigator showing it sits
     // just off screen to the right, as if the Navigator were the page
     // before it.
@@ -164,12 +159,9 @@ extension Circuit {
     // NavigatorSwipeBack).
     @ViewBuilder
     private func navigatorLayer(width: CGFloat) -> some View {
-        // On iOS 17 the layer, even off screen, stops every touch reaching
-        // the board (keypad, swipes, TTY keys), so there it exists only
-        // while showing or being pulled in. Later systems keep it always,
-        // which preserves the sidebar state between visits.
-        if Studio.isAvailable && (Self.keepsNavigatorLayer
-                                  || page == .navigator || dragOffset > 0) {
+        // The layer stays in place while hidden, which preserves the
+        // sidebar state between visits.
+        if Studio.isAvailable {
             let shown = page == .navigator
             let pulling = page == .pcb
             StudioPage()

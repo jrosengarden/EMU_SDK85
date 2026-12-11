@@ -2620,4 +2620,4 @@ IBUFF:  DB       0 ; INPUT BUFFER
 USCSR:  DB       0 ; USER SHOULD STORE IMAGE OF CSR HERE EACH TIME
                    ; /CSR IS CHANGED. OTHERWISE, SINGLE STEP
                    ; /ROUTINE WILL DESTROY CSR CONTENTS.
-        END
+        END         ; runs from 0000 on RESET, not GO: no start address

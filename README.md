@@ -299,7 +299,7 @@ TestFlight instructions above no longer apply.
   `Resources/FontInfo.plist`), which Xcode merges into the generated plist.
 - Bundle identifier `com.rosengarden.EMU-SDK85`. The app's display name is
   still `SDK85`.
-- Deployment target is iOS 17, the same as the original.
+- Deployment target is iOS 18 (the original targets iOS 17).
 
 ### 2. New project layout
 

@@ -55,17 +55,17 @@ START:  LXI  SP,STACK   ; our own stack
         MOV  H,E
         MOV  L,H
         MOV  A,L
-        CPI  5AH
+        CPI  5AH        ; 5AH passed B>C>D>E>H>L>A
         JNZ  FAIL
 
         CALL TEST       ; LXI loads a register pair, high byte first
         DB   02H
         LXI  B,1234H
         MOV  A,B
-        CPI  12H
+        CPI  12H        ; B = high byte of 1234H
         JNZ  FAIL
         MOV  A,C
-        CPI  34H
+        CPI  34H        ; C = low byte of 1234H
         JNZ  FAIL
 
         CALL TEST       ; STA then LDA
@@ -74,7 +74,7 @@ START:  LXI  SP,STACK   ; our own stack
         STA  SCR
         XRA  A
         LDA  SCR
-        CPI  0A5H
+        CPI  0A5H       ; A5H read back from SCR
         JNZ  FAIL
 
         CALL TEST       ; SHLD stores L first (low byte at the lower address)
@@ -82,12 +82,12 @@ START:  LXI  SP,STACK   ; our own stack
         LXI  H,0BEEFH
         SHLD SCR
         LDA  SCR
-        CPI  0EFH
+        CPI  0EFH       ; SCR = L of BEEFH
         JNZ  FAIL
         LXI  H,0
         LHLD SCR
         MOV  A,H
-        CPI  0BEH
+        CPI  0BEH       ; H = SCR+1 via LHLD
         JNZ  FAIL
 
         CALL TEST       ; STAX and LDAX through BC and DE
@@ -99,10 +99,10 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  A,22H
         STAX D
         LDAX B
-        CPI  11H
+        CPI  11H        ; 11H stored through BC
         JNZ  FAIL
         LDAX D
-        CPI  22H
+        CPI  22H        ; 22H stored through DE
         JNZ  FAIL
 
         CALL TEST       ; MVI M and MOV r,M through HL
@@ -110,7 +110,7 @@ START:  LXI  SP,STACK   ; our own stack
         LXI  H,SCR
         MVI  M,3CH
         MOV  A,M
-        CPI  3CH
+        CPI  3CH        ; 3CH read back through HL
         JNZ  FAIL
 
         CALL TEST       ; XCHG swaps DE and HL
@@ -119,10 +119,10 @@ START:  LXI  SP,STACK   ; our own stack
         LXI  H,2222H
         XCHG
         MOV  A,D
-        CPI  22H
+        CPI  22H        ; D got the old H (2222H)
         JNZ  FAIL
         MOV  A,H
-        CPI  11H
+        CPI  11H        ; H got the old D (1111H)
         JNZ  FAIL
 
         CALL TEST       ; PUSH B then POP D copies BC into DE
@@ -131,7 +131,7 @@ START:  LXI  SP,STACK   ; our own stack
         PUSH B
         POP  D
         MOV  A,E
-        CPI  34H
+        CPI  34H        ; E = low byte of BC 1234H
         JNZ  FAIL
 
         CALL TEST       ; XTHL swaps HL with the top of the stack
@@ -142,10 +142,10 @@ START:  LXI  SP,STACK   ; our own stack
         XTHL
         POP  B
         MOV  A,H
-        CPI  0AAH
+        CPI  0AAH       ; H got the old stack top AAAAH
         JNZ  FAIL
         MOV  A,B
-        CPI  55H
+        CPI  55H        ; B got the old HL 5555H
         JNZ  FAIL
 
         CALL TEST       ; SPHL moves HL into SP
@@ -156,7 +156,7 @@ START:  LXI  SP,STACK   ; our own stack
         DAD  SP         ; HL = SP
         LXI  SP,STACK   ; back to the main stack (empty here)
         MOV  A,L
-        CPI  STACK2 AND 0FFH
+        CPI  STACK2 AND 0FFH ; SP low byte = STACK2 low
         JNZ  FAIL
 
 ; ---------- arithmetic and flags ----------
@@ -170,10 +170,10 @@ START:  LXI  SP,STACK   ; our own stack
         ADD  B
         MOV  C,A
         CALL FLAGS
-        CPI  FP
+        CPI  FP         ; 04H: P (33H has four 1 bits); S Z AC CY clear
         JNZ  FAIL
         MOV  A,C
-        CPI  33H
+        CPI  33H        ; 11H + 22H = 33H
         JNZ  FAIL
 
         CALL TEST       ; ADI: FF+01 = 00 with carry, zero, AC
@@ -181,7 +181,7 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  A,0FFH
         ADI  01H
         CALL FLAGS
-        CPI  FZ+FAC+FP+FCY
+        CPI  FZ+FAC+FP+FCY ; 55H: Z AC P CY (00H: no 1 bits = even)
         JNZ  FAIL
 
         CALL TEST       ; ADI: 08+78 = 80, sign set, odd parity
@@ -189,7 +189,7 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  A,08H
         ADI  78H
         CALL FLAGS
-        CPI  FS+FAC
+        CPI  FS+FAC     ; 90H: S AC (8+8 in low nibble); P clear (odd)
         JNZ  FAIL
 
         CALL TEST       ; ACI adds the carry too: 10+20+1 = 31
@@ -199,10 +199,10 @@ START:  LXI  SP,STACK   ; our own stack
         ACI  20H
         MOV  C,A
         CALL FLAGS
-        CPI  0
+        CPI  0          ; 00H: 31H has three 1 bits (odd), no S Z AC CY
         JNZ  FAIL
         MOV  A,C
-        CPI  31H
+        CPI  31H        ; 10H + 20H + carry 1 = 31H
         JNZ  FAIL
 
         CALL TEST       ; SUI: 50-20 = 30, no borrow
@@ -212,10 +212,10 @@ START:  LXI  SP,STACK   ; our own stack
         MOV  C,A
         CALL FLAGS
         ANI  NOAC
-        CPI  FP
+        CPI  FP         ; 04H: P (30H: two 1 bits); no borrow (CY clear)
         JNZ  FAIL
         MOV  A,C
-        CPI  30H
+        CPI  30H        ; 50H - 20H = 30H
         JNZ  FAIL
 
         CALL TEST       ; SUI: 10-20 = F0 with borrow (CY set)
@@ -224,7 +224,7 @@ START:  LXI  SP,STACK   ; our own stack
         SUI  20H
         CALL FLAGS
         ANI  NOAC
-        CPI  FS+FP+FCY
+        CPI  FS+FP+FCY  ; 85H: S P CY (F0H: bit 7, four 1 bits, borrow)
         JNZ  FAIL
 
         CALL TEST       ; SBI subtracts the carry too: 10-05-1 = 0A
@@ -235,23 +235,23 @@ START:  LXI  SP,STACK   ; our own stack
         MOV  C,A
         CALL FLAGS
         ANI  NOAC
-        CPI  FP
+        CPI  FP         ; 04H: P (0AH: two 1 bits); no borrow
         JNZ  FAIL
         MOV  A,C
-        CPI  0AH
+        CPI  0AH        ; 10H - 05H - borrow 1 = 0AH
         JNZ  FAIL
 
         CALL TEST       ; CPI equal: Z set, A unchanged
         DB   12H
         MVI  A,42H
-        CPI  42H
+        CPI  42H        ; the compare under test
         MOV  C,A
         CALL FLAGS
         ANI  NOAC
-        CPI  FZ+FP
+        CPI  FZ+FP      ; 44H: Z P (42H-42H = 00H, even)
         JNZ  FAIL
         MOV  A,C
-        CPI  42H
+        CPI  42H        ; CPI must leave A unchanged
         JNZ  FAIL
 
         CALL TEST       ; CMP less: 10 compared with 20 sets CY
@@ -261,7 +261,7 @@ START:  LXI  SP,STACK   ; our own stack
         CMP  B
         CALL FLAGS
         ANI  NOAC
-        CPI  FS+FP+FCY
+        CPI  FS+FP+FCY  ; 85H: S P CY (10H-20H = F0H, borrow)
         JNZ  FAIL
 
         CALL TEST       ; INR: FF+1 = 00, and CY is left alone
@@ -270,7 +270,7 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  B,0FFH
         INR  B
         CALL FLAGS
-        CPI  FZ+FAC+FP+FCY
+        CPI  FZ+FAC+FP+FCY ; 55H: Z AC P (00H) plus CY kept set from STC
         JNZ  FAIL
 
         CALL TEST       ; DCR: CY left alone (set)
@@ -288,7 +288,7 @@ START:  LXI  SP,STACK   ; our own stack
         DCR  C
         CALL FLAGS
         ANI  NOAC
-        CPI  FZ+FP
+        CPI  FZ+FP      ; 44H: Z P (00H); CY kept clear by CMC
         JNZ  FAIL
 
         CALL TEST       ; INR M: 7F+1 = 80 in memory
@@ -299,10 +299,10 @@ START:  LXI  SP,STACK   ; our own stack
         INR  M
         CALL FLAGS
         ANI  NOAC
-        CPI  FS
+        CPI  FS         ; 80H: S only (80H: one 1 bit = odd, so no P)
         JNZ  FAIL
         MOV  A,M
-        CPI  80H
+        CPI  80H        ; 7FH + 1 = 80H in memory
         JNZ  FAIL
 
         CALL TEST       ; INX and DCX carry across the byte, flags untouched
@@ -312,12 +312,12 @@ START:  LXI  SP,STACK   ; our own stack
         INX  B
         JNZ  FAIL       ; INX must not change Z
         MOV  A,B
-        CPI  01H
+        CPI  01H        ; B: 00FFH + 1 = 0100H
         JNZ  FAIL
         LXI  D,0
         DCX  D
         MOV  A,D
-        CPI  0FFH
+        CPI  0FFH       ; D: 0000H - 1 = FFFFH
         JNZ  FAIL
 
         CALL TEST       ; DAD: FFFF+0002 = 0001 with carry
@@ -327,7 +327,7 @@ START:  LXI  SP,STACK   ; our own stack
         DAD  B
         JNC  FAIL
         MOV  A,L
-        CPI  01H
+        CPI  01H        ; L: FFFFH + 0002H = 0001H
         JNZ  FAIL
 
 ; ---------- logic ----------
@@ -340,10 +340,10 @@ START:  LXI  SP,STACK   ; our own stack
         ANI  3CH
         MOV  C,A
         CALL FLAGS
-        CPI  FAC+FP
+        CPI  FAC+FP     ; 14H: AC P (30H: two 1 bits); ANA clears CY
         JNZ  FAIL
         MOV  A,C
-        CPI  30H
+        CPI  30H        ; F0H AND 3CH = 30H
         JNZ  FAIL
 
         CALL TEST       ; ORI: F0 OR 0F = FF
@@ -352,7 +352,7 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  A,0F0H
         ORI  0FH
         CALL FLAGS
-        CPI  FS+FP
+        CPI  FS+FP      ; 84H: S P (FFH: eight 1 bits); ORA clears CY
         JNZ  FAIL
 
         CALL TEST       ; XRI: AA XOR AA = 00
@@ -360,7 +360,7 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  A,0AAH
         XRI  0AAH
         CALL FLAGS
-        CPI  FZ+FP
+        CPI  FZ+FP      ; 44H: Z P (00H)
         JNZ  FAIL
 
         CALL TEST       ; CMA inverts A and changes no flags
@@ -369,7 +369,7 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  A,55H
         CMA
         JNC  FAIL
-        CPI  0AAH
+        CPI  0AAH       ; 55H inverted
         JNZ  FAIL
 
         CALL TEST       ; STC sets CY, CMC inverts it
@@ -388,7 +388,7 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  A,81H
         RLC
         JNC  FAIL
-        CPI  03H
+        CPI  03H        ; 81H rotated left, bit 7 into bit 0
         JNZ  FAIL
 
         CALL TEST       ; RRC four times swaps the halves: 01 -> 10
@@ -398,7 +398,7 @@ START:  LXI  SP,STACK   ; our own stack
         RRC
         RRC
         RRC
-        CPI  10H
+        CPI  10H        ; 01H rotated right four times
         JNZ  FAIL
 
         CALL TEST       ; RAL: 80 with CY clear -> 00, CY set
@@ -407,7 +407,7 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  A,80H
         RAL
         JNC  FAIL
-        CPI  00H
+        CPI  00H        ; bit 7 went to CY, CY 0 came in
         JNZ  FAIL
 
         CALL TEST       ; RAR: 02 with CY set -> 81, CY clear
@@ -416,7 +416,7 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  A,02H
         RAR
         JC   FAIL
-        CPI  81H
+        CPI  81H        ; CY 1 into bit 7, bit 0 into CY
         JNZ  FAIL
 
 ; ---------- decimal adjust ----------
@@ -429,7 +429,7 @@ START:  LXI  SP,STACK   ; our own stack
         ADI  27H
         DAA
         JC   FAIL
-        CPI  42H
+        CPI  42H        ; BCD 15 + 27 = 42
         JNZ  FAIL
 
         CALL TEST       ; 99+01 = 9A, DAA -> 00 with carry
@@ -438,7 +438,7 @@ START:  LXI  SP,STACK   ; our own stack
         ADI  01H
         DAA
         JNC  FAIL
-        CPI  00H
+        CPI  00H        ; BCD 99 + 01 = 100: 00, carry
         JNZ  FAIL
 
         CALL TEST       ; 90+90 = 20 with carry, DAA -> 80, carry kept
@@ -447,7 +447,7 @@ START:  LXI  SP,STACK   ; our own stack
         ADI  90H
         DAA
         JNC  FAIL
-        CPI  80H
+        CPI  80H        ; BCD 90 + 90 = 180: 80, carry
         JNZ  FAIL
 
         CALL TEST       ; after a subtraction DAA still adds: 0F -> 15
@@ -455,7 +455,7 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  A,10H
         SUI  01H
         DAA
-        CPI  15H
+        CPI  15H        ; 0FH: low nibble > 9, adds 06H
         JNZ  FAIL
 
 ; ---------- jumps, calls and returns ----------
@@ -489,22 +489,22 @@ START:  LXI  SP,STACK   ; our own stack
         MVI  B,0
         CALL SETB       ; B = 1
         MOV  A,B
-        CPI  01H
+        CPI  01H        ; SETB ran once
         JNZ  FAIL
         XRA  A          ; Z set
         CNZ  FAIL       ; must not call
         CZ   SETB       ; must call: B = 2
         MOV  A,B
-        CPI  02H
+        CPI  02H        ; CZ called SETB again
         JNZ  FAIL
         MVI  A,01H
         ORA  A          ; Z clear: RZ must not return
         CALL RETZ
-        CPI  77H
+        CPI  77H        ; RZ did not return: A = 77H
         JNZ  FAIL
         XRA  A          ; Z set: RZ returns at once, A stays 00
         CALL RETZ
-        CPI  00H
+        CPI  00H        ; RZ returned at once: A = 00H
         JNZ  FAIL
 
         CALL TEST       ; PCHL jumps to the address in HL

@@ -45,10 +45,6 @@ final class StudioStore: ObservableObject {
     @Published private(set) var root: URL
     private let fileManager = FileManager.default
 
-    // Run address of each .hex assembled this session: the END operand, or
-    // the lowest address. Only used for the GO hint after Send to Emulator.
-    private var runAddresses: [URL: Int] = [:]
-
     // The bundled sources, copied into a Samples project at launch.
     static let sampleSources = ["sdk85", "demo", "r30", "8085_Test", "cputest"]
 
@@ -354,7 +350,6 @@ final class StudioStore: ObservableObject {
         for tab in tabs where tab.url == url {
             close(tab, discard: true)
         }
-        runAddresses[url] = nil
         return true
     }
 
@@ -417,7 +412,6 @@ final class StudioStore: ObservableObject {
 
         if defaults.bool(forKey: SettingsKey.asmWriteHex) {
             write(Data(result.intelHex().utf8), "hex")
-            runAddresses[base.appendingPathExtension("hex")] = result.entryPoint
         }
         if defaults.bool(forKey: SettingsKey.asmWriteListing) {
             write(Data(result.listing.utf8), "lst")
@@ -486,25 +480,16 @@ final class StudioStore: ObservableObject {
         guard let data = try? Data(contentsOf: url),
               let contents = try? IntelHex.read(data)
         else { return }   // the board reports an unreadable file
-        // The start address is in the .hex (from the END operand). Older
-        // files lack it: fall back to the END operand of the source.
-        // Without either it is not known, so the hint does not guess. The
-        // board shows its own banner from the file.
+        // The start address comes only from the .hex itself (the END
+        // operand, stored in its end record). Without it the hint does not
+        // guess. The board shows its own banner from the file.
         let hint: String
-        if let run = contents.start.map(Int.init) ?? runAddresses[url] ?? sourceRunAddress(for: url) {
+        if let run = contents.start {
             hint = String(format: "To run: GO, %04X, EXEC", run)
         } else {
             hint = "To run: GO, its start address, EXEC (END <address> in the source makes this exact)"
         }
         log(.success, "Sent \(name) to the board: \(contents.range). \(hint).")
-    }
-
-    // The END operand of the .asm beside a .hex, for a program not
-    // assembled in this session.
-    private func sourceRunAddress(for hex: URL) -> Int? {
-        let source = hex.deletingPathExtension().appendingPathExtension("asm")
-        guard let text = try? StudioTab.read(source) else { return nil }
-        return Assembler8085.assemble(text).entryPoint
     }
 
     // MARK: - Console
@@ -633,6 +618,26 @@ final class StudioTab: NSObject, ObservableObject, Identifiable, UITextViewDeleg
 // its own width; this widens it after every layout pass.
 final class NoWrapTextView: UITextView {
     static let containerWidth: CGFloat = 100_000
+
+    // On iPadOS 18 the Assemble menu item's Cmd-B does not fire while the
+    // editor has the keyboard, so the editor takes the key itself, ahead
+    // of the system's own use of it (Bold).
+    private lazy var assembleCommand: UIKeyCommand = {
+        let command = UIKeyCommand(input: "b", modifierFlags: .command,
+                                   action: #selector(assembleFromKeyboard))
+        command.wantsPriorityOverSystemBehavior = true
+        return command
+    }()
+
+    override var keyCommands: [UIKeyCommand]? {
+        (super.keyCommands ?? []) + [assembleCommand]
+    }
+
+    @objc private func assembleFromKeyboard() {
+        let store = StudioStore.shared
+        guard let tab = store.activeTab, StudioStore.isSource(tab.url) else { return }
+        store.assembleActive()
+    }
 
     override func layoutSubviews() {
         // UITextView resizes its text container to its own width when it

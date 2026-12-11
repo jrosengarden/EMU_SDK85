@@ -347,17 +347,12 @@ struct CreditsView: View {
 }
 
 extension View {
-    // presentationSizing needs iOS 18; older systems get the standard sheet.
     @ViewBuilder
     func sheetSizing(page: Bool) -> some View {
-        if #available(iOS 18.0, *) {
-            if page {
-                presentationSizing(.page)
-            } else {
-                presentationSizing(.form)
-            }
+        if page {
+            presentationSizing(.page)
         } else {
-            self
+            presentationSizing(.form)
         }
     }
 }
